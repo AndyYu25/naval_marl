@@ -1,0 +1,14 @@
+name: caps_too_low
+mirrored: true
+ships_per_side: [5, 5]
+pools:
+  - {bb: 1}
+  - {bb: 1}
+type_limits:
+  - [{types: [battleship], min: 0, max: 2}]
+  - [{types: [battleship], min: 0, max: 2}]
+formations: [line_ahead]
+start_kinds: [opposed]
+distance_m: [40000, 60000]
+night_share: 0.0
+time_limit_steps: 360

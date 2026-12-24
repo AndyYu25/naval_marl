@@ -1,0 +1,31 @@
+# Figures marked 'estimate' under sources are placeholders, not historical data.
+type: destroyer
+length_m: 114.8
+beam_m: 12.0
+displacement_t: 2540
+speed_ahead_kn: 36.5
+speed_astern_kn: 14.6
+turn_radius_m: 344
+accel_ahead_mps2: 0.15
+accel_astern_mps2: 0.2
+spot_day_m: 20000
+spot_night_m: 18000
+deck_in: 0
+deck_quality: 1.0
+belt_in: 0
+belt_quality: 1.0
+sources:
+  length_m: "https://en.wikipedia.org/wiki/Fletcher-class_destroyer"
+  beam_m: "https://en.wikipedia.org/wiki/Fletcher-class_destroyer"
+  displacement_t: "https://en.wikipedia.org/wiki/Fletcher-class_destroyer"
+  speed_ahead_kn: "https://en.wikipedia.org/wiki/Fletcher-class_destroyer"
+  speed_astern_kn: "estimate: 40% of speed ahead"
+  turn_radius_m: "estimate: 3.0 x length (Iowa's published figure is about 1.4)"
+  accel_ahead_mps2: "estimate: by ship type"
+  accel_astern_mps2: "estimate: by ship type"
+  spot_day_m: "estimate: by ship type (lookout height)"
+  spot_night_m: "estimate: radar-fitted ship"
+  deck_in: "estimate: treated as unarmored"
+  deck_quality: "estimate: by navy and era"
+  belt_in: "estimate: treated as unarmored"
+  belt_quality: "estimate: by navy and era"

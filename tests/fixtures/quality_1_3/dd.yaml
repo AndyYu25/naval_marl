@@ -1,0 +1,15 @@
+type: destroyer
+length_m: 115
+beam_m: 12
+displacement_t: 2500
+speed_ahead_kn: 35
+speed_astern_kn: 15
+turn_radius_m: 350
+accel_ahead_mps2: 0.15
+accel_astern_mps2: 0.2
+spot_day_m: 20000
+spot_night_m: 6000
+deck_in: 0
+deck_quality: 1.0
+belt_in: 0
+belt_quality: 1.3

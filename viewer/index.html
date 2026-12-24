@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fleet replay</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; background: #07131f; color: #dbe6f0;
+         font: 14px system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 8px 12px; }
+  #frame { flex: 1; min-width: 160px; }
+  #clock { font-variant-numeric: tabular-nums; min-width: 5em; }
+  #error { color: #ffb4a2; }
+  #sea { flex: 1; min-height: 0; width: 100%; display: block; cursor: grab; touch-action: none; }
+</style>
+</head>
+<body>
+<header>
+  <input type="file" id="file" accept=".gz" aria-label="Replay file">
+  <label>View
+    <select id="view">
+      <option value="all">Everything</option>
+      <option value="0">Side 0 (blue)</option>
+      <option value="1">Side 1 (orange)</option>
+    </select>
+  </label>
+  <button id="play">Play</button>
+  <input type="range" id="frame" min="0" max="0" value="0" aria-label="Time">
+  <span id="clock">0:00:00</span>
+  <span id="error" role="alert"></span>
+</header>
+<canvas id="sea"></canvas>
+<script>
+"use strict";
+const COLORS = ["#6cc4ff", "#ff9d6c"];
+const SEA = "#0b2236";
+const canvas = document.querySelector("#sea");
+const context = canvas.getContext("2d", { willReadFrequently: true });
+const slider = document.querySelector("#frame");
+const viewSelect = document.querySelector("#view");
+const playButton = document.querySelector("#play");
+
+let replay = null;
+let camera = { x: 75000, y: 75000, scale: 0.005 };   // scale is pixels per metre
+let timer = null;
+
+const screen = (x, y) => [
+  canvas.clientWidth / 2 + (x - camera.x) * camera.scale,
+  canvas.clientHeight / 2 - (y - camera.y) * camera.scale,
+];
+const world = (px, py) => [
+  camera.x + (px - canvas.clientWidth / 2) / camera.scale,
+  camera.y - (py - canvas.clientHeight / 2) / camera.scale,
+];
+
+// What the chosen view shows: ships as they are, or a side's delayed contacts.
+function items() {
+  if (!replay) return [];
+  const frame = replay.frames[Number(slider.value)];
+  const view = viewSelect.value === "all" ? null : Number(viewSelect.value);
+  const shown = [];
+  replay.meta.ships.forEach((ship, i) => {
+    const current = view === null || ship.side === view || frame.seen[view].includes(i);
+    if (current && frame.status[i] === 0) {
+      const [x, y] = frame.pos[i];
+      shown.push({ ship: i, kind: "ship", side: ship.side, x, y, heading: frame.heading[i] });
+    } else if (view !== null && ship.side !== view) {
+      const contact = frame.contacts[view].find((c) => c[0] === i);
+      if (contact) {
+        const [, x, y, heading, age] = contact;
+        shown.push({ ship: i, kind: "contact", side: ship.side, x, y, heading, age });
+      }
+    }
+  });
+  return shown;
+}
+
+function drawGrid() {
+  const size = replay ? replay.meta.map_m : 150000;
+  context.strokeStyle = "#16344c";
+  context.lineWidth = 1;
+  context.beginPath();
+  for (let m = 0; m <= size; m += 10000) {
+    context.moveTo(...screen(m, 0)); context.lineTo(...screen(m, size));
+    context.moveTo(...screen(0, m)); context.lineTo(...screen(size, m));
+  }
+  context.stroke();
+}
+
+function drawHull(item) {
+  const info = replay.meta.ships[item.ship];
+  const length = Math.max(info.length_m * camera.scale, 11);
+  const beam = length * 0.28;
+  context.save();
+  context.translate(...screen(item.x, item.y));
+  context.rotate(item.heading * Math.PI / 180);      // canvas "up" is north
+  context.beginPath();
+  context.moveTo(0, -length / 2);
+  context.lineTo(beam / 2, -length / 6);
+  context.lineTo(beam / 2, length / 2);
+  context.lineTo(-beam / 2, length / 2);
+  context.lineTo(-beam / 2, -length / 6);
+  context.closePath();
+  if (item.kind === "ship") {
+    context.fillStyle = COLORS[item.side];
+    context.fill();
+  } else {
+    context.strokeStyle = COLORS[item.side];
+    context.setLineDash([3, 2]);
+    context.stroke();
+  }
+  context.restore();
+  if (item.kind === "contact" || camera.scale > 0.03) {
+    const [px, py] = screen(item.x, item.y);
+    context.fillStyle = "#8fa9bf";
+    context.font = "11px system-ui, sans-serif";
+    context.fillText(item.kind === "contact" ? `${item.age} s ago` : info.class,
+                     px + length / 2 + 4, py + 4);
+  }
+}
+
+function draw() {
+  const ratio = window.devicePixelRatio || 1;
+  const width = Math.round(canvas.clientWidth * ratio);
+  const height = Math.round(canvas.clientHeight * ratio);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.fillStyle = SEA;
+  context.fillRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+  drawGrid();
+  items().forEach(drawHull);
+  const t = replay ? replay.frames[Number(slider.value)].t : 0;
+  const pad = (n) => String(n).padStart(2, "0");
+  document.querySelector("#clock").textContent =
+    `${Math.floor(t / 3600)}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}`;
+}
+
+function fitTo(points) {
+  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+  const [left, right] = [Math.min(...xs), Math.max(...xs)];
+  const [bottom, top] = [Math.min(...ys), Math.max(...ys)];
+  camera.x = (left + right) / 2;
+  camera.y = (bottom + top) / 2;
+  camera.scale = 0.85 * Math.min(canvas.clientWidth / Math.max(right - left, 2000),
+                                 canvas.clientHeight / Math.max(top - bottom, 2000));
+}
+
+function stop() {
+  clearInterval(timer);
+  timer = null;
+  playButton.textContent = "Play";
+}
+
+async function load(file) {
+  stop();
+  const stream = file.stream().pipeThrough(new DecompressionStream("gzip"));
+  const doc = await new Response(stream).json();
+  if (doc.version !== 1) throw new Error(`unsupported replay version: ${doc.version}`);
+  if (!doc.frames || !doc.frames.length) throw new Error("the replay has no frames");
+  replay = doc;
+  slider.max = doc.frames.length - 1;
+  slider.value = 0;
+  fitTo(doc.frames[0].pos);
+  draw();
+}
+
+document.querySelector("#file").addEventListener("change", (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  document.querySelector("#error").textContent = "";
+  load(file).catch((error) => {
+    replay = null;
+    draw();
+    document.querySelector("#error").textContent = `Could not open the replay: ${error.message}`;
+  });
+});
+
+slider.addEventListener("input", draw);
+viewSelect.addEventListener("change", draw);
+window.addEventListener("resize", draw);
+
+playButton.addEventListener("click", () => {
+  if (timer) return stop();
+  if (!replay) return;
+  if (Number(slider.value) >= Number(slider.max)) slider.value = 0;
+  playButton.textContent = "Pause";
+  timer = setInterval(() => {
+    slider.value = Number(slider.value) + 1;
+    draw();
+    if (Number(slider.value) >= Number(slider.max)) stop();
+  }, 80);
+});
+
+canvas.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  const before = world(event.offsetX, event.offsetY);
+  camera.scale = Math.min(2, Math.max(0.002, camera.scale * Math.exp(-event.deltaY * 0.0015)));
+  const after = world(event.offsetX, event.offsetY);
+  camera.x += before[0] - after[0];                  // keep the point under the pointer
+  camera.y += before[1] - after[1];
+  draw();
+}, { passive: false });
+
+let drag = null;
+canvas.addEventListener("pointerdown", (event) => {
+  drag = [event.clientX, event.clientY];
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener("pointermove", (event) => {
+  if (!drag) return;
+  camera.x -= (event.clientX - drag[0]) / camera.scale;
+  camera.y += (event.clientY - drag[1]) / camera.scale;
+  drag = [event.clientX, event.clientY];
+  draw();
+});
+canvas.addEventListener("pointerup", () => { drag = null; });
+canvas.addEventListener("pointercancel", () => { drag = null; });
+
+window.viewer = {
+  items, screen,
+  scale: () => camera.scale,
+  frameIndex: () => Number(slider.value),
+};
+draw();
+</script>
+</body>
+</html>

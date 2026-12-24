@@ -1,0 +1,33 @@
+# Figures marked 'estimate' under sources are placeholders, not historical data.
+# Sources disagree on the belt (76 mm or 51 mm); 76 mm is used.
+# Length and machinery deck: https://www.navypedia.org/ships/uk/brit_cr_leander.htm
+type: light_cruiser
+length_m: 169.0
+beam_m: 17.1
+displacement_t: 9896
+speed_ahead_kn: 32.5
+speed_astern_kn: 13.0
+turn_radius_m: 254
+accel_ahead_mps2: 0.1
+accel_astern_mps2: 0.14
+spot_day_m: 24000
+spot_night_m: 6000
+deck_in: 1.26
+deck_quality: 1.0
+belt_in: 3.0
+belt_quality: 1.0
+sources:
+  length_m: "https://en.wikipedia.org/wiki/Leander-class_cruiser_(1931)"
+  beam_m: "https://en.wikipedia.org/wiki/Leander-class_cruiser_(1931)"
+  displacement_t: "https://en.wikipedia.org/wiki/Leander-class_cruiser_(1931)"
+  speed_ahead_kn: "https://en.wikipedia.org/wiki/Leander-class_cruiser_(1931)"
+  speed_astern_kn: "estimate: 40% of speed ahead"
+  turn_radius_m: "estimate: 1.5 x length (Iowa's published figure is about 1.4)"
+  accel_ahead_mps2: "estimate: by ship type"
+  accel_astern_mps2: "estimate: by ship type"
+  spot_day_m: "estimate: by ship type (lookout height)"
+  spot_night_m: "estimate: by ship type, no radar"
+  deck_in: "https://en.wikipedia.org/wiki/Leander-class_cruiser_(1931)"
+  deck_quality: "estimate: by navy and era"
+  belt_in: "https://en.wikipedia.org/wiki/Leander-class_cruiser_(1931)"
+  belt_quality: "estimate: by navy and era"

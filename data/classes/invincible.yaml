@@ -1,0 +1,32 @@
+# Figures marked 'estimate' under sources are placeholders, not historical data.
+# Speed is the design speed. Armor is the thickest figure of each range.
+type: battlecruiser
+length_m: 172.8
+beam_m: 23.9
+displacement_t: 20748
+speed_ahead_kn: 25
+speed_astern_kn: 10.0
+turn_radius_m: 259
+accel_ahead_mps2: 0.07
+accel_astern_mps2: 0.1
+spot_day_m: 29000
+spot_night_m: 7000
+deck_in: 2.5
+deck_quality: 0.85
+belt_in: 6.0
+belt_quality: 0.85
+sources:
+  length_m: "https://en.wikipedia.org/wiki/Invincible-class_battlecruiser"
+  beam_m: "https://en.wikipedia.org/wiki/Invincible-class_battlecruiser"
+  displacement_t: "https://en.wikipedia.org/wiki/Invincible-class_battlecruiser"
+  speed_ahead_kn: "https://en.wikipedia.org/wiki/Invincible-class_battlecruiser"
+  speed_astern_kn: "estimate: 40% of speed ahead"
+  turn_radius_m: "estimate: 1.5 x length (Iowa's published figure is about 1.4)"
+  accel_ahead_mps2: "estimate: by ship type"
+  accel_astern_mps2: "estimate: by ship type"
+  spot_day_m: "estimate: by ship type (lookout height)"
+  spot_night_m: "estimate: by ship type, no radar"
+  deck_in: "https://en.wikipedia.org/wiki/Invincible-class_battlecruiser"
+  deck_quality: "estimate: by navy and era"
+  belt_in: "https://en.wikipedia.org/wiki/Invincible-class_battlecruiser"
+  belt_quality: "estimate: by navy and era"

@@ -1,0 +1,14 @@
+name: flotilla_action
+mirrored: true
+ships_per_side: [5, 5]
+pools:
+  - {fletcher: 1, kagero: 1}
+  - {fletcher: 1, kagero: 1}
+type_limits:
+  - []
+  - []
+formations: [line_ahead, line_abreast, wedge]
+start_kinds: [opposed, meeting]
+distance_m: [40000, 60000]
+night_share: 0.2
+time_limit_steps: 360

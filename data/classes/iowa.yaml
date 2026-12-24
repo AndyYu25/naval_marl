@@ -1,0 +1,31 @@
+# Figures marked 'estimate' under sources are placeholders, not historical data.
+type: battleship
+length_m: 270.4
+beam_m: 33.0
+displacement_t: 58463
+speed_ahead_kn: 32.5
+speed_astern_kn: 13.0
+turn_radius_m: 372
+accel_ahead_mps2: 0.05
+accel_astern_mps2: 0.08
+spot_day_m: 32000
+spot_night_m: 18000
+deck_in: 6.0
+deck_quality: 1.0
+belt_in: 12.1
+belt_quality: 1.0
+sources:
+  length_m: "https://en.wikipedia.org/wiki/Iowa-class_battleship"
+  beam_m: "https://en.wikipedia.org/wiki/Iowa-class_battleship"
+  displacement_t: "https://en.wikipedia.org/wiki/Iowa-class_battleship"
+  speed_ahead_kn: "https://en.wikipedia.org/wiki/Iowa-class_battleship"
+  speed_astern_kn: "estimate: 40% of speed ahead"
+  turn_radius_m: "https://en.wikipedia.org/wiki/Iowa-class_battleship (half the 814 yd tactical diameter at 30 kn)"
+  accel_ahead_mps2: "estimate: by ship type"
+  accel_astern_mps2: "estimate: by ship type"
+  spot_day_m: "estimate: by ship type (lookout height)"
+  spot_night_m: "estimate: radar-fitted ship"
+  deck_in: "https://en.wikipedia.org/wiki/Iowa-class_battleship"
+  deck_quality: "estimate: by navy and era"
+  belt_in: "https://en.wikipedia.org/wiki/Iowa-class_battleship"
+  belt_quality: "estimate: by navy and era"

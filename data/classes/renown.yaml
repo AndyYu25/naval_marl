@@ -1,0 +1,32 @@
+# Figures marked 'estimate' under sources are placeholders, not historical data.
+# 1939 state, after reconstruction. Armor is the thickest figure of each range.
+type: battlecruiser
+length_m: 242.0
+beam_m: 27.4
+displacement_t: 36659
+speed_ahead_kn: 31
+speed_astern_kn: 12.4
+turn_radius_m: 363
+accel_ahead_mps2: 0.07
+accel_astern_mps2: 0.1
+spot_day_m: 29000
+spot_night_m: 7000
+deck_in: 5.0
+deck_quality: 1.0
+belt_in: 9.0
+belt_quality: 1.0
+sources:
+  length_m: "https://en.wikipedia.org/wiki/HMS_Renown_(1916)"
+  beam_m: "https://en.wikipedia.org/wiki/HMS_Renown_(1916)"
+  displacement_t: "https://en.wikipedia.org/wiki/HMS_Renown_(1916)"
+  speed_ahead_kn: "https://en.wikipedia.org/wiki/HMS_Renown_(1916)"
+  speed_astern_kn: "estimate: 40% of speed ahead"
+  turn_radius_m: "estimate: 1.5 x length (Iowa's published figure is about 1.4)"
+  accel_ahead_mps2: "estimate: by ship type"
+  accel_astern_mps2: "estimate: by ship type"
+  spot_day_m: "estimate: by ship type (lookout height)"
+  spot_night_m: "estimate: by ship type, no radar"
+  deck_in: "https://en.wikipedia.org/wiki/HMS_Renown_(1916)"
+  deck_quality: "estimate: by navy and era"
+  belt_in: "https://en.wikipedia.org/wiki/HMS_Renown_(1916)"
+  belt_quality: "estimate: by navy and era"

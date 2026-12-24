@@ -1,0 +1,32 @@
+# Figures marked 'estimate' under sources are placeholders, not historical data.
+# Speed is the lower (post-refit) of the two figures given; belt is the machinery belt.
+type: heavy_cruiser
+length_m: 203.8
+beam_m: 20.4
+displacement_t: 15490
+speed_ahead_kn: 34.2
+speed_astern_kn: 13.7
+turn_radius_m: 306
+accel_ahead_mps2: 0.09
+accel_astern_mps2: 0.12
+spot_day_m: 26000
+spot_night_m: 7000
+deck_in: 1.46
+deck_quality: 0.95
+belt_in: 4.0
+belt_quality: 0.95
+sources:
+  length_m: "https://en.wikipedia.org/wiki/Takao-class_cruiser"
+  beam_m: "https://en.wikipedia.org/wiki/Takao-class_cruiser"
+  displacement_t: "https://en.wikipedia.org/wiki/Takao-class_cruiser"
+  speed_ahead_kn: "https://en.wikipedia.org/wiki/Takao-class_cruiser"
+  speed_astern_kn: "estimate: 40% of speed ahead"
+  turn_radius_m: "estimate: 1.5 x length (Iowa's published figure is about 1.4)"
+  accel_ahead_mps2: "estimate: by ship type"
+  accel_astern_mps2: "estimate: by ship type"
+  spot_day_m: "estimate: by ship type (lookout height)"
+  spot_night_m: "estimate: by ship type, no radar"
+  deck_in: "https://en.wikipedia.org/wiki/Takao-class_cruiser"
+  deck_quality: "estimate: by navy and era"
+  belt_in: "https://en.wikipedia.org/wiki/Takao-class_cruiser"
+  belt_quality: "estimate: by navy and era"

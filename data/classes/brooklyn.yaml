@@ -1,0 +1,32 @@
+# Figures marked 'estimate' under sources are placeholders, not historical data.
+# Belt is the machinery belt.
+type: light_cruiser
+length_m: 185.4
+beam_m: 18.9
+displacement_t: 12403
+speed_ahead_kn: 32.5
+speed_astern_kn: 13.0
+turn_radius_m: 278
+accel_ahead_mps2: 0.1
+accel_astern_mps2: 0.14
+spot_day_m: 24000
+spot_night_m: 6000
+deck_in: 2.0
+deck_quality: 1.0
+belt_in: 5.0
+belt_quality: 1.0
+sources:
+  length_m: "https://en.wikipedia.org/wiki/Brooklyn-class_cruiser"
+  beam_m: "https://en.wikipedia.org/wiki/Brooklyn-class_cruiser"
+  displacement_t: "https://en.wikipedia.org/wiki/Brooklyn-class_cruiser"
+  speed_ahead_kn: "https://en.wikipedia.org/wiki/Brooklyn-class_cruiser"
+  speed_astern_kn: "estimate: 40% of speed ahead"
+  turn_radius_m: "estimate: 1.5 x length (Iowa's published figure is about 1.4)"
+  accel_ahead_mps2: "estimate: by ship type"
+  accel_astern_mps2: "estimate: by ship type"
+  spot_day_m: "estimate: by ship type (lookout height)"
+  spot_night_m: "estimate: by ship type, no radar"
+  deck_in: "https://en.wikipedia.org/wiki/Brooklyn-class_cruiser"
+  deck_quality: "estimate: by navy and era"
+  belt_in: "https://en.wikipedia.org/wiki/Brooklyn-class_cruiser"
+  belt_quality: "estimate: by navy and era"

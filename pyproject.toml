@@ -1,0 +1,20 @@
+[project]
+name = "navalsim"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["jax", "numpy", "pyyaml"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+viewer-test = ["playwright"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["navalsim"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

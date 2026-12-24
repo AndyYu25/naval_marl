@@ -1,0 +1,31 @@
+# Figures marked 'estimate' under sources are placeholders, not historical data.
+type: destroyer
+length_m: 118.5
+beam_m: 10.8
+displacement_t: 2540
+speed_ahead_kn: 35.5
+speed_astern_kn: 14.2
+turn_radius_m: 356
+accel_ahead_mps2: 0.15
+accel_astern_mps2: 0.2
+spot_day_m: 20000
+spot_night_m: 5000
+deck_in: 0
+deck_quality: 0.95
+belt_in: 0
+belt_quality: 0.95
+sources:
+  length_m: "https://en.wikipedia.org/wiki/Kager%C5%8D-class_destroyer"
+  beam_m: "https://en.wikipedia.org/wiki/Kager%C5%8D-class_destroyer"
+  displacement_t: "https://en.wikipedia.org/wiki/Kager%C5%8D-class_destroyer"
+  speed_ahead_kn: "https://en.wikipedia.org/wiki/Kager%C5%8D-class_destroyer"
+  speed_astern_kn: "estimate: 40% of speed ahead"
+  turn_radius_m: "estimate: 3.0 x length (Iowa's published figure is about 1.4)"
+  accel_ahead_mps2: "estimate: by ship type"
+  accel_astern_mps2: "estimate: by ship type"
+  spot_day_m: "estimate: by ship type (lookout height)"
+  spot_night_m: "estimate: by ship type, no radar"
+  deck_in: "estimate: treated as unarmored"
+  deck_quality: "estimate: by navy and era"
+  belt_in: "estimate: treated as unarmored"
+  belt_quality: "estimate: by navy and era"
