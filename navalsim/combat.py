@@ -38,7 +38,7 @@ class ImpactQueue(NamedTuple):
 def fire_mount(mount, state, now_s, distance_m, target_bearing_deg, ship_heading_deg,
                sees_target, shooter_side, target_side, target_active):
     """Fire one salvo when sight, side, range, arc, reload, and ammunition allow it."""
-    relative = (target_bearing_deg - ship_heading_deg) % 360
+    relative = (target_bearing_deg - ship_heading_deg + 180) % 360 - 180
     in_arc = jnp.zeros_like(relative, dtype=bool)
     for start, end in mount.firing_arc_deg:
         sector = ((relative >= start) & (relative <= end) if start <= end
@@ -47,9 +47,9 @@ def fire_mount(mount, state, now_s, distance_m, target_bearing_deg, ship_heading
     eligible = (jnp.asarray(sees_target) & (shooter_side != target_side) & target_active
                 & (distance_m <= mount.max_range_m) & in_arc
                 & (now_s >= state.ready_at_s)
-                & (state.ammunition >= mount.barrels))
+                & (state.ammunition > 0))
     new_state = MountState(
-        ammunition=jnp.where(eligible, state.ammunition - mount.barrels, state.ammunition),
+        ammunition=jnp.where(eligible, state.ammunition - 1, state.ammunition),
         ready_at_s=jnp.where(eligible,
                              now_s + 60.0 / mount.rounds_per_minute,
                              state.ready_at_s),

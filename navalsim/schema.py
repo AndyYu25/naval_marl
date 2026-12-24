@@ -190,11 +190,11 @@ def _load_weapon(path, data):
         arc = [arc]
     valid_arc = (isinstance(arc, list) and bool(arc)
                  and all(isinstance(sector, list) and len(sector) == 2
-                         and all(_is_number(v) and 0 <= v <= 360 for v in sector)
-                         and (sector[0] != sector[1] or sector == [0, 360])
+                         and all(_is_number(v) and -180 <= v <= 180 for v in sector)
+                         and (sector[0] != sector[1] or sector == [-180, 180])
                          for sector in arc))
     if not valid_arc:
-        raise SchemaError("firing_arc_deg", f"{data['firing_arc_deg']!r} in {path.name} must be a non-empty list of degree pairs in [0, 360]")
+        raise SchemaError("firing_arc_deg", f"{data['firing_arc_deg']!r} in {path.name} must be a non-empty list of degree pairs in [-180, 180]")
     return WeaponMountData(data["group"], float(data["calibre_in"]), data["barrels"],
                            float(data["rounds_per_minute"]), float(data["max_range_m"]),
                            tuple(tuple(float(v) for v in sector) for sector in arc),

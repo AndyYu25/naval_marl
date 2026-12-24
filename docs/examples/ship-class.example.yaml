@@ -29,9 +29,9 @@ torpedo_protection: 0.0
 hitpoints: 2540
 point_value: 40
 
-# Arc angles are clockwise from the bow. A start greater than the end wraps
-# through 0 degrees; [0, 360] means all-around fire. Each salvo uses one round
-# per barrel, and ammunition is the total number of rounds across the mount.
+# Arc angles are clockwise from the bow, in [-180, 180]. A start greater than
+# the end wraps through -180/180; [-180, 180] means all-around fire. Ammunition
+# is rounds per barrel; each salvo consumes one from every barrel.
 # rounds_per_minute is the rate of each barrel, so it sets the salvo interval.
 weapons:
   - group: main
@@ -39,14 +39,14 @@ weapons:
     barrels: 5
     rounds_per_minute: 15
     max_range_m: 15000
-    firing_arc_deg: [[350, 10], [170, 190]]
+    firing_arc_deg: [[-10, 10], [170, -170]]
     ammunition: 150
   - group: secondary
     calibre_in: 0.5
     barrels: 2
     rounds_per_minute: 600
     max_range_m: 2000
-    firing_arc_deg: [[0, 360]]
+    firing_arc_deg: [[-180, 180]]
     ammunition: 2000
 
 # Record where each figure came from. Use a source URL or prefix an estimate
