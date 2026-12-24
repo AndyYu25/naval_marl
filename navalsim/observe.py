@@ -91,6 +91,9 @@ def observe(state):
     for s in (0, 1):
         own = on & (state.side == s)
         min_dist = jnp.where(own[:, None], dist, jnp.inf).min(axis=0)
+        # With no active ships left on this side, own torpedoes are still
+        # visible; give them a finite fallback distance so they still rank.
+        min_dist = jnp.where(jnp.isfinite(min_dist), min_dist, 0.0)
         friendly_torp = pool.side == s
         vis = visibility[s]
         score = jnp.where(vis, min_dist + jnp.where(friendly_torp, 1e9, 0.0), jnp.inf)

@@ -295,8 +295,6 @@ def launch_torpedo_salvos(state, arrays, resolved_torp_targets, now_s):
                 & (now >= state.mount_ready_at_s)
                 & (state.mount_ammo > 0))
     counts = jnp.where(eligible, jnp.minimum(barrels, state.mount_ammo), 0)
-    new_ammo = jnp.where(eligible, state.mount_ammo - counts, state.mount_ammo)
-    new_ready = jnp.where(eligible, now + reload_s, state.mount_ready_at_s)
 
     torp_speed = arrays.mount_torp_speed_mps[cids]
     warhead = arrays.mount_torp_warhead_hp[cids]
@@ -307,7 +305,7 @@ def launch_torpedo_salvos(state, arrays, resolved_torp_targets, now_s):
     target_vel = state.speed[tgt_idx][:, None] * jnp.stack(
         [jnp.sin(h_tgt), jnp.cos(h_tgt)], axis=-1)
 
-    def launch_one_mount(i, m, pool_in, total_in):
+    def launch_one_mount(i, m, pool_in):
         lead, _ = solve_lead_angle(
             state.pos[i], target_pos[i], target_vel[i], torp_speed[i, m])
         count = counts[i, m]
@@ -319,27 +317,34 @@ def launch_torpedo_salvos(state, arrays, resolved_torp_targets, now_s):
         pos_i = state.pos[i]
 
         def body(k, carry):
-            pool_k, tot_k = carry
+            pool_k, inserted_k = carry
             heading = (lead + _spread_offset(k, count, spread_i)) % 360.0
             h = jnp.radians(heading)
             vel = torp_speed[i, m] * jnp.array([jnp.sin(h), jnp.cos(h)], jnp.float32)
             pool_new, inserted = insert_torpedo_in_side(
                 pool_k, side_i, pos_i, vel, max_range_i, warhead_i, spot_i, i)
-            return pool_new, tot_k + inserted.astype(jnp.int32)
+            return pool_new, inserted_k + inserted.astype(jnp.int32)
 
-        return jax.lax.fori_loop(0, count, body, (pool_in, total_in))
+        return jax.lax.fori_loop(0, count, body, (pool_in, jnp.int32(0)))
 
     def ship_step(carry, i):
         def launch_ship(c):
             def mount_step(carry_m, m):
-                pool_m, total_m = carry_m
-                new_c = jax.lax.cond(
-                    eligible[i, m],
-                    lambda cc: launch_one_mount(i, m, cc[0], cc[1]),
-                    lambda cc: cc,
-                    (pool_m, total_m),
-                )
-                return new_c, None
+                pool_m, ammo_m, ready_m, total_m = carry_m
+
+                def do_launch(cc):
+                    pool_n, inserted = launch_one_mount(i, m, cc[0])
+                    n = inserted.astype(jnp.int32)
+                    ammo_n = ammo_m.at[i, m].set(ammo_m[i, m] - n)
+                    ready_n = jnp.where(
+                        n > 0,
+                        ready_m.at[i, m].set(now + reload_s[i, m]),
+                        ready_m,
+                    )
+                    return pool_n, ammo_n, ready_n, total_m + n
+
+                return jax.lax.cond(eligible[i, m], do_launch,
+                                    lambda cc: cc, carry_m), None
 
             out, _ = jax.lax.scan(mount_step, c, jnp.arange(n_mounts))
             return out
@@ -347,8 +352,11 @@ def launch_torpedo_salvos(state, arrays, resolved_torp_targets, now_s):
         out = jax.lax.cond(eligible[i].any(), launch_ship, lambda c: c, carry)
         return out, None
 
-    (pool_out, launched), _ = jax.lax.scan(
-        ship_step, (state.torpedoes, jnp.int32(0)), jnp.arange(n_ships))
+    (pool_out, ammo_out, ready_out, launched), _ = jax.lax.scan(
+        ship_step,
+        (state.torpedoes, state.mount_ammo, state.mount_ready_at_s, jnp.int32(0)),
+        jnp.arange(n_ships),
+    )
     new_state = state._replace(
-        mount_ammo=new_ammo, mount_ready_at_s=new_ready, torpedoes=pool_out)
+        mount_ammo=ammo_out, mount_ready_at_s=ready_out, torpedoes=pool_out)
     return new_state, launched

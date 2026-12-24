@@ -31,8 +31,12 @@ point_value: 40
 
 # Arc angles are clockwise from the bow, in [-180, 180]. A start greater than
 # the end wraps through -180/180; [-180, 180] means all-around fire. Ammunition
-# is rounds per barrel; each salvo consumes one from every barrel.
+# is rounds per barrel; each gun salvo consumes one from every barrel.
 # rounds_per_minute is the rate of each barrel, so it sets the salvo interval.
+# Torpedo mounts launch min(barrels, ammunition) torpedoes per salvo (a partial
+# salvo fires only what is left) and accept optional overrides:
+# speed_kn in (0, 100], warhead_damage > 0, spot_range_m in (0, map size],
+# and spread_deg in [0, 60]. Omitted values derive from calibre_in.
 weapons:
   - group: main
     calibre_in: 5.0
@@ -48,6 +52,17 @@ weapons:
     max_range_m: 2000
     firing_arc_deg: [[-180, 180]]
     ammunition: 2000
+  - group: torpedo
+    calibre_in: 21.0
+    barrels: 5
+    rounds_per_minute: 1
+    max_range_m: 11000
+    firing_arc_deg: [[-60, 60]]
+    ammunition: 10
+    speed_kn: 42
+    warhead_damage: 1400
+    spot_range_m: 1500
+    spread_deg: 6
 
 # Record where each figure came from. Use a source URL or prefix an estimate
 # with "estimate:". These example combat values are illustrative placeholders.

@@ -37,3 +37,12 @@ Stage 2 integration: complete (design: `docs/superpowers/specs/2026-12-23-stage-
 - Wired `resolve_due_impacts` and `fire_substep` into `NavalEnv.step_env` (`navalsim/env.py`, `navalsim/combat.py`), keeping `weapon_target` optional (default hold fire) and `training_multiplier` configurable (3.0 default, 1.0 for eval/replay).
 - Added `Obs.weapons` (`[2, ships, 2, 2]`, own/friendly only) in `navalsim/observe.py` and recorded `health`, `tier`, `fired`, and optional `events` in `navalsim/replay.py`.
 - Added 11 end-to-end integration tests in `tests/test_stage2_integration.py` covering defaults/overrides, in-range duels, out-of-range, firing arcs, damage-tier speed scaling, weapon observation privacy, sinking, replay frame serialization, `jit`/`vmap`, side-swap symmetry, and default hold-fire.
+
+## Stage 3 implementation notes
+
+Stage 3: complete (design: `docs/superpowers/specs/2026-12-24-stage-3-torpedoes-and-collisions-design.md`, tests: `C:\Users\hydra\Documents\anaconda3\envs\naval-marl\python.exe -m pytest -q` → exit 0 — 203 passed, 1 skipped).
+- Added calibre-keyed torpedo defaults (`speed`, `warhead`, `spot_range`, `spread`) with optional torpedo-only YAML overrides validated in `navalsim/schema.py`.
+- Added `navalsim/torpedoes.py` (`TorpedoPool`, lead-angle spreads, swept OBB hits, per-side partitioned capacity, torpedo visibility, launch/advance) and `navalsim/collisions.py` (SAT OBB overlap and rising-edge symmetric closing-speed damage).
+- Unified weapon groups to `main`/`secondary`/`torpedo` across settings, draw, State, combat, env, and observe; `weapon_target` remains backward-compatible with 2 columns (torpedoes held) and accepts 3 columns.
+- Wired collisions and torpedoes into the substep scan with new `info` counters, added `Obs.torpedoes` (own plus close spotted enemy torpedoes, enemy-first ranking) and additive replay `"torpedoes"` tracks at `VERSION = 1`.
+- Starting torpedo/collision constants are placeholders pending historical calibration; `data/classes/*.yaml` was left unchanged.

@@ -109,7 +109,8 @@ def compile_scenario(scenario, classes):
                     f"class {name!r} mount {m_idx} has {len(mount.firing_arc_deg)} arcs (max {MAX_ARC_SECTORS})"
                 )
             mount_present[c_idx, m_idx] = True
-            mount_group[c_idx, m_idx] = WEAPON_GROUPS.index(mount.group)
+            group_idx = WEAPON_GROUPS.index(mount.group)
+            mount_group[c_idx, m_idx] = group_idx
             mount_calibre_in[c_idx, m_idx] = mount.calibre_in
             mount_barrels[c_idx, m_idx] = mount.barrels
             mount_rpm[c_idx, m_idx] = mount.rounds_per_minute
@@ -118,7 +119,7 @@ def compile_scenario(scenario, classes):
             for a_idx, (start, end) in enumerate(mount.firing_arc_deg):
                 mount_arcs[c_idx, m_idx, a_idx] = (start, end)
                 mount_arc_present[c_idx, m_idx, a_idx] = True
-            if mount.group == "torpedo":
+            if group_idx == GROUP_TORPEDO:
                 mount_torp_speed_mps[c_idx, m_idx] = (
                     default_torpedo_speed_mps(mount.calibre_in)
                     if mount.speed_mps is None else mount.speed_mps

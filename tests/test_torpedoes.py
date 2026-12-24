@@ -220,9 +220,10 @@ def test_sunk_ship_neither_blocks_nor_launches():
 
 
 def _torpedo_duel_setup(ammo=2, speed_mps=None, warhead_damage=None,
-                        spot_range_m=None, spread_deg=None, barrels=5):
+                        spot_range_m=None, spread_deg=None, barrels=5,
+                        max_range_m=11000.0, arc=((-180.0, 180.0),)):
     mount = WeaponMountData(
-        "torpedo", 21.0, barrels, 1.0, 11000.0, ((-180.0, 180.0),), ammo,
+        "torpedo", 21.0, barrels, 1.0, max_range_m, arc, ammo,
         speed_mps=speed_mps, warhead_damage=warhead_damage,
         spot_range_m=spot_range_m, spread_deg=spread_deg,
     )
@@ -289,3 +290,68 @@ def test_compile_scenario_packs_torpedo_mounts_and_defaults():
     assert float(arrays.mount_torp_spread_deg[idx, m]) == pytest.approx(default_torpedo_spread_deg(21.0))
     gun_mount = int(np.flatnonzero(present & (group == 0))[0])
     assert float(arrays.mount_torp_speed_mps[idx, gun_mount]) == 0.0
+
+
+def test_launch_partition_overflow_does_not_consume_unlaunched_ammo():
+    state, arrays = _torpedo_duel_setup(ammo=2, speed_mps=20.0)
+    torp_idx = int(jnp.argmax(state.mount_group[0] == GROUP_TORPEDO))
+    resolved = jnp.full(MAX_SHIPS, -1, jnp.int32).at[0].set(50)
+
+    full = state._replace(torpedoes=state.torpedoes._replace(
+        alive=state.torpedoes.alive.at[:TORPEDO_CAPACITY_PER_SIDE].set(True)))
+    after_full, launched_full = launch_torpedo_salvos(full, arrays, resolved, 7.0)
+    assert int(launched_full) == 0
+    assert int(after_full.mount_ammo[0, torp_idx]) == 2
+    assert float(after_full.mount_ready_at_s[0, torp_idx]) == pytest.approx(0.0)
+
+    one_free = state._replace(torpedoes=state.torpedoes._replace(
+        alive=state.torpedoes.alive.at[:TORPEDO_CAPACITY_PER_SIDE - 1].set(True)))
+    after_partial, launched_partial = launch_torpedo_salvos(one_free, arrays, resolved, 7.0)
+    assert int(launched_partial) == 1
+    assert int(after_partial.mount_ammo[0, torp_idx]) == 1
+    assert float(after_partial.mount_ready_at_s[0, torp_idx]) == pytest.approx(7.0 + 60.0)
+
+
+def test_launch_rejects_unresolved_out_of_range_and_out_of_arc_targets():
+    resolved = jnp.full(MAX_SHIPS, -1, jnp.int32).at[0].set(50)
+    state, arrays = _torpedo_duel_setup(ammo=2, speed_mps=20.0)
+    torp_idx = int(jnp.argmax(state.mount_group[0] == GROUP_TORPEDO))
+
+    after_hold, launched_hold = launch_torpedo_salvos(
+        state, arrays, jnp.full(MAX_SHIPS, -1, jnp.int32), 0.0)
+    assert int(launched_hold) == 0
+    assert int(after_hold.mount_ammo[0, torp_idx]) == 2
+
+    far, far_arrays = _torpedo_duel_setup(ammo=2, speed_mps=20.0, max_range_m=500.0)
+    after_far, launched_far = launch_torpedo_salvos(far, far_arrays, resolved, 0.0)
+    assert int(launched_far) == 0
+    assert int(after_far.mount_ammo[0, torp_idx]) == 2
+
+    out_of_arc, arc_arrays = _torpedo_duel_setup(
+        ammo=2, speed_mps=20.0, arc=((10.0, 20.0),))
+    after_arc, launched_arc = launch_torpedo_salvos(out_of_arc, arc_arrays, resolved, 0.0)
+    assert int(launched_arc) == 0
+    assert int(after_arc.mount_ammo[0, torp_idx]) == 2
+
+
+def test_advance_picks_earliest_hit_and_accumulates_multiple_torpedoes():
+    state = place(blank(), 0)
+    state = place(state, 1, y=Y0 + 1000.0, torpedo_protection=0.25)
+    state = place(state, 2, y=Y0 + 1150.0)
+    state = state._replace(
+        max_hitpoints=state.max_hitpoints.at[1].set(1000.0).at[2].set(1000.0),
+        torpedo_protection=state.torpedo_protection.at[1].set(0.25).at[2].set(0.0),
+    )
+    pool = state.torpedoes
+    for start_y in (920.0, 930.0, 1040.0):
+        pool, inserted = insert_torpedo_in_side(
+            pool, 0, jnp.array([X0, Y0 + start_y]), jnp.array([0.0, 20.0]),
+            5000.0, 400.0, 100.0, 0)
+        assert bool(inserted)
+    state = state._replace(torpedoes=pool)
+    after, hits = advance_torpedoes(state, 4.0)
+    assert int(hits) == 3
+    # Three 400 HP warheads at 0.25 protection: 900 HP total into ship 1 only.
+    assert float(after.health[1]) == pytest.approx(0.1)
+    assert float(after.health[2]) == pytest.approx(1.0)
+    assert not bool(after.torpedoes.alive.any())

@@ -170,6 +170,13 @@ def test_observe_weapons_three_groups_and_torpedoes_enemy_first_privacy():
     assert len(seen1) == 2  # own torpedoes are always visible
     assert np.all(seen1[:, 5] > 0.5)
 
+    # Even after side 1 loses all active ships, its own torpedoes stay visible.
+    dead1 = state._replace(alive=state.alive.at[50].set(False))
+    dead_side1 = np.asarray(observe(dead1._replace(torpedoes=pool)).torpedoes[1])
+    gone_rows = dead_side1[dead_side1[:, 0] > 0.5]
+    assert len(gone_rows) == 2
+    assert np.all(gone_rows[:, 5] > 0.5)
+
 
 def test_replay_frame_includes_torpedo_tracks_and_empty_list(tmp_path):
     empty_state = place(blank(), 0, x=X0, y=Y0)
