@@ -14,6 +14,25 @@ deck_in: 4.72
 deck_quality: 1.05
 belt_in: 12.6
 belt_quality: 1.05
+weapons:
+  - group: main
+    calibre_in: 15.0
+    barrels: 4
+    rounds_per_minute: 2
+    max_range_m: 30000
+    firing_arc_deg: [[-135, 135], [45, -45]]
+    ammunition: 150
+    
+  - group: secondary
+    calibre_in: 5.0
+    barrels: 6
+    rounds_per_minute: 22
+    max_range_m: 17000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 2000
+
+
+
 sources:
   length_m: "https://en.wikipedia.org/wiki/German_battleship_Bismarck"
   beam_m: "https://en.wikipedia.org/wiki/German_battleship_Bismarck"
@@ -29,3 +48,4 @@ sources:
   deck_quality: "estimate: by navy and era"
   belt_in: "https://en.wikipedia.org/wiki/German_battleship_Bismarck"
   belt_quality: "estimate: by navy and era"
+  weapons: "https://en.wikipedia.org/wiki/German_battleship_Bismarck; rates, ranges and ammunition are estimates"

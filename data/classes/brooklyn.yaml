@@ -15,6 +15,21 @@ deck_in: 2.0
 deck_quality: 1.0
 belt_in: 5.0
 belt_quality: 1.0
+weapons:
+  - group: main
+    calibre_in: 6.0
+    barrels: 15
+    rounds_per_minute: 8
+    max_range_m: 23000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 200
+  - group: secondary
+    calibre_in: 5.0
+    barrels: 8
+    rounds_per_minute: 15
+    max_range_m: 16000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 1000
 sources:
   length_m: "https://en.wikipedia.org/wiki/Brooklyn-class_cruiser"
   beam_m: "https://en.wikipedia.org/wiki/Brooklyn-class_cruiser"
@@ -30,3 +45,4 @@ sources:
   deck_quality: "estimate: by navy and era"
   belt_in: "https://en.wikipedia.org/wiki/Brooklyn-class_cruiser"
   belt_quality: "estimate: by navy and era"
+  weapons: "https://en.wikipedia.org/wiki/Brooklyn-class_cruiser; rates, ranges and ammunition are estimates"

@@ -15,6 +15,28 @@ deck_in: 1.46
 deck_quality: 0.95
 belt_in: 4.0
 belt_quality: 0.95
+weapons:
+  - group: main
+    calibre_in: 8.0
+    barrels: 10
+    rounds_per_minute: 5
+    max_range_m: 29000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 120
+  - group: secondary
+    calibre_in: 5.0
+    barrels: 8
+    rounds_per_minute: 10
+    max_range_m: 18000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 200
+  - group: torpedo
+    calibre_in: 24.0
+    barrels: 16
+    rounds_per_minute: 1
+    max_range_m: 20000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 24
 sources:
   length_m: "https://en.wikipedia.org/wiki/Takao-class_cruiser"
   beam_m: "https://en.wikipedia.org/wiki/Takao-class_cruiser"
@@ -30,3 +52,4 @@ sources:
   deck_quality: "estimate: by navy and era"
   belt_in: "https://en.wikipedia.org/wiki/Takao-class_cruiser"
   belt_quality: "estimate: by navy and era"
+  weapons: "https://en.wikipedia.org/wiki/Takao-class_cruiser; rates, ranges and ammunition are estimates"

@@ -14,6 +14,21 @@ deck_in: 6.0
 deck_quality: 1.0
 belt_in: 12.1
 belt_quality: 1.0
+weapons:
+  - group: main
+    calibre_in: 16.0
+    barrels: 9
+    rounds_per_minute: 2
+    max_range_m: 39000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 130
+  - group: secondary
+    calibre_in: 5.0
+    barrels: 20
+    rounds_per_minute: 15
+    max_range_m: 16000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 450
 sources:
   length_m: "https://en.wikipedia.org/wiki/Iowa-class_battleship"
   beam_m: "https://en.wikipedia.org/wiki/Iowa-class_battleship"
@@ -29,3 +44,4 @@ sources:
   deck_quality: "estimate: by navy and era"
   belt_in: "https://en.wikipedia.org/wiki/Iowa-class_battleship"
   belt_quality: "estimate: by navy and era"
+  weapons: "https://en.wikipedia.org/wiki/Iowa-class_battleship; rates, ranges and ammunition are estimates"

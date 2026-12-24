@@ -14,6 +14,30 @@ deck_in: 2.5
 deck_quality: 1.0
 belt_in: 6.0
 belt_quality: 1.0
+weapons:
+  - group: main
+    calibre_in: 8.0
+    barrels: 6
+    rounds_per_minute: 4
+    max_range_m: 30000
+    firing_arc_deg: [[-135, 135]]
+    ammunition: 150
+  - group: main
+    calibre_in: 8.0
+    barrels: 3
+    rounds_per_minute: 4
+    max_range_m: 30000
+    firing_arc_deg: [[45, -45]]
+    ammunition: 150
+
+  - group: secondary
+    calibre_in: 5.0
+    barrels: 6
+    rounds_per_minute: 22
+    max_range_m: 17000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 2000
+
 sources:
   length_m: "https://en.wikipedia.org/wiki/Baltimore-class_cruiser"
   beam_m: "https://en.wikipedia.org/wiki/Baltimore-class_cruiser"
@@ -29,3 +53,4 @@ sources:
   deck_quality: "estimate: by navy and era"
   belt_in: "https://en.wikipedia.org/wiki/Baltimore-class_cruiser"
   belt_quality: "estimate: by navy and era"
+  weapons: "https://en.wikipedia.org/wiki/Baltimore-class_cruiser"

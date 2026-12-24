@@ -14,6 +14,21 @@ deck_in: 0
 deck_quality: 1.0
 belt_in: 0
 belt_quality: 1.0
+weapons:
+  - group: main
+    calibre_in: 5.0
+    barrels: 5
+    rounds_per_minute: 15
+    max_range_m: 15000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 150
+  - group: torpedo
+    calibre_in: 21.0
+    barrels: 10
+    rounds_per_minute: 1
+    max_range_m: 11000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 20
 sources:
   length_m: "https://en.wikipedia.org/wiki/Fletcher-class_destroyer"
   beam_m: "https://en.wikipedia.org/wiki/Fletcher-class_destroyer"
@@ -29,3 +44,4 @@ sources:
   deck_quality: "estimate: by navy and era"
   belt_in: "estimate: treated as unarmored"
   belt_quality: "estimate: by navy and era"
+  weapons: "https://en.wikipedia.org/wiki/Fletcher-class_destroyer; rates, ranges and ammunition are estimates"

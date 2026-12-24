@@ -16,6 +16,28 @@ deck_in: 1.26
 deck_quality: 1.0
 belt_in: 3.0
 belt_quality: 1.0
+weapons:
+  - group: main
+    calibre_in: 6.0
+    barrels: 8
+    rounds_per_minute: 7
+    max_range_m: 23000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 200
+  - group: secondary
+    calibre_in: 4.0
+    barrels: 8
+    rounds_per_minute: 15
+    max_range_m: 12000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 200
+  - group: torpedo
+    calibre_in: 21.0
+    barrels: 8
+    rounds_per_minute: 1
+    max_range_m: 11000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 16
 sources:
   length_m: "https://en.wikipedia.org/wiki/Leander-class_cruiser_(1931)"
   beam_m: "https://en.wikipedia.org/wiki/Leander-class_cruiser_(1931)"
@@ -31,3 +53,4 @@ sources:
   deck_quality: "estimate: by navy and era"
   belt_in: "https://en.wikipedia.org/wiki/Leander-class_cruiser_(1931)"
   belt_quality: "estimate: by navy and era"
+  weapons: "https://en.wikipedia.org/wiki/Leander-class_cruiser_(1931); rates, ranges and ammunition are estimates"

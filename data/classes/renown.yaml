@@ -15,6 +15,28 @@ deck_in: 5.0
 deck_quality: 1.0
 belt_in: 9.0
 belt_quality: 1.0
+weapons:
+  - group: main
+    calibre_in: 15.0
+    barrels: 6
+    rounds_per_minute: 2
+    max_range_m: 30000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 120
+  - group: secondary
+    calibre_in: 4.5
+    barrels: 20
+    rounds_per_minute: 12
+    max_range_m: 18000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 200
+  - group: torpedo
+    calibre_in: 21.0
+    barrels: 2
+    rounds_per_minute: 1
+    max_range_m: 10000
+    firing_arc_deg: [[-180, 180]]
+    ammunition: 2
 sources:
   length_m: "https://en.wikipedia.org/wiki/HMS_Renown_(1916)"
   beam_m: "https://en.wikipedia.org/wiki/HMS_Renown_(1916)"
@@ -30,3 +52,4 @@ sources:
   deck_quality: "estimate: by navy and era"
   belt_in: "https://en.wikipedia.org/wiki/HMS_Renown_(1916)"
   belt_quality: "estimate: by navy and era"
+  weapons: "https://en.wikipedia.org/wiki/HMS_Renown_(1916); rates, ranges and ammunition are estimates"
