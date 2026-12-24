@@ -65,6 +65,22 @@ class ShipClass:
     deck_quality: float
     belt_in: float
     belt_quality: float
+    fire_control_quality: float = 1.0
+    torpedo_protection: float = 0.0
+    hitpoints: float | None = None
+    point_value: float | None = None
+    weapons: tuple = ()
+
+
+@dataclass(frozen=True)
+class WeaponMountData:
+    group: str
+    calibre_in: float
+    barrels: int
+    rounds_per_minute: float
+    max_range_m: float
+    firing_arc_deg: tuple
+    ammunition: int
 
 
 @dataclass(frozen=True)
@@ -115,7 +131,8 @@ def _check_keys(path, data, required, optional=()):
 
 def _load_class(path):
     data = _read(path)
-    _check_keys(path, data, ("type", *_CLASS_FIELDS), optional=("sources",))
+    combat_fields = ("fire_control_quality", "torpedo_protection", "hitpoints", "point_value", "weapons")
+    _check_keys(path, data, ("type", *_CLASS_FIELDS), optional=("sources", *combat_fields))
     if data["type"] not in TYPES:
         raise SchemaError("type", f"{data['type']!r} in {path.name}; expected one of {TYPES}")
     values = {}
@@ -128,8 +145,51 @@ def _load_class(path):
         values[field] = float(value)
     ahead = values.pop("speed_ahead_kn") * KNOT
     astern = values.pop("speed_astern_kn") * KNOT
+    fire_control = data.get("fire_control_quality", 1.0)
+    if not _is_number(fire_control) or not 0.5 <= fire_control <= 1.5:
+        raise SchemaError("fire_control_quality", f"{fire_control!r} in {path.name} is outside [0.5, 1.5]")
+    protection = data.get("torpedo_protection", 0.0)
+    if not _is_number(protection) or not 0 <= protection <= 1:
+        raise SchemaError("torpedo_protection", f"{protection!r} in {path.name} is outside [0, 1]")
+    hitpoints = data.get("hitpoints")
+    point_value = data.get("point_value")
+    for field, value in (("hitpoints", hitpoints), ("point_value", point_value)):
+        if value is not None and (not _is_number(value) or value <= 0):
+            raise SchemaError(field, f"{value!r} in {path.name} must be above 0")
+    weapons = data.get("weapons", [])
+    if not isinstance(weapons, list):
+        raise SchemaError("weapons", f"expected a list in {path.name}")
+    parsed_weapons = tuple(_load_weapon(path, item) for item in weapons)
     return ShipClass(name=path.stem, type=data["type"], speed_ahead_mps=ahead,
-                     speed_astern_mps=astern, **values)
+                     speed_astern_mps=astern, fire_control_quality=float(fire_control),
+                     torpedo_protection=float(protection),
+                     hitpoints=None if hitpoints is None else float(hitpoints),
+                     point_value=None if point_value is None else float(point_value),
+                     weapons=parsed_weapons, **values)
+
+
+def _load_weapon(path, data):
+    fields = ("group", "calibre_in", "barrels", "rounds_per_minute", "max_range_m",
+              "firing_arc_deg", "ammunition")
+    if not isinstance(data, dict):
+        raise SchemaError("weapons", f"each mount in {path.name} must be a mapping")
+    _check_keys(path, data, fields)
+    if data["group"] not in ("main", "secondary", "torpedo"):
+        raise SchemaError("group", f"{data['group']!r} in {path.name} is invalid")
+    for field in ("calibre_in", "rounds_per_minute", "max_range_m"):
+        if not _is_number(data[field]) or data[field] <= 0:
+            raise SchemaError(field, f"{data[field]!r} in {path.name} must be above 0")
+    for field in ("barrels", "ammunition"):
+        if not _is_int(data[field]) or (data[field] < 0 if field == "ammunition" else data[field] <= 0):
+            raise SchemaError(field, f"{data[field]!r} in {path.name} is invalid")
+    arc = data["firing_arc_deg"]
+    if (not isinstance(arc, list) or len(arc) != 2
+            or any(not _is_number(v) or not 0 <= v <= 360 for v in arc)
+            or (arc[0] == arc[1] and arc != [0, 360])):
+        raise SchemaError("firing_arc_deg", f"{arc!r} in {path.name} must be two degrees in [0, 360]")
+    return WeaponMountData(data["group"], float(data["calibre_in"]), data["barrels"],
+                           float(data["rounds_per_minute"]), float(data["max_range_m"]),
+                           tuple(float(v) for v in arc), data["ammunition"])
 
 
 def load_classes(directory):

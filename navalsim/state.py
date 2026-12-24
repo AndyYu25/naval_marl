@@ -73,8 +73,10 @@ class State(NamedTuple):
 
 
 def damage_tier(health):
-    """0 undamaged (above 75% hitpoints), 1 light, 2 moderate, 3 heavy (25% or less)."""
-    return (health <= 0.75).astype(jnp.int32) + (health <= 0.5) + (health <= 0.25)
+    """0 undamaged, 1 light, 2 moderate, 3 heavy, 4 sunk."""
+    afloat_tier = ((health <= 0.75).astype(jnp.int32) + (health <= 0.5)
+                   + (health <= 0.25))
+    return jnp.where(health <= 0, 4, afloat_tier)
 
 
 def active(state):

@@ -23,3 +23,10 @@ Task 3: complete (commits 3cc481b..8f858a6, tests: python3 -m pytest -q → exit
 Task 4: complete (commits 8f858a6..59e51b5, tests: python3 -m pytest -q → exit 0 — 68 passed in 42.00s (log: task-4-tests.log))
 Task 5: Ruling: contacts remember the damage tier at the time of sighting (history gains a tier column) — spec gives contacts a tier, current tier would leak — cost if wrong: two unused fields
 Task 5: complete (commits 59e51b5..83d9b7d, tests: python3 -m pytest -q → exit 0 — 83 passed in 60.08s (0:01:00) (log: task-5-tests.log))
+
+## Stage 1 task 7 and Stage 2 implementation notes
+
+Ruling: The existing ship library has no verified Stage 2 hitpoint, point-value, or weapon data; schema accepts those fields when supplied and leaves missing hitpoints/point value as `None`, rather than inventing historical class figures — cost if wrong: old classes need an explicit data migration before a live combat loop can use them.
+Ruling: Where the design gives only monotonic behavior, `navalsim.combat` uses an explicitly documented starting model (linear range falloff, 50% night factor, 800 m/s shell speed, linear deck-hit share, and supplied penetration tables) — cost if wrong: hit rates and damage need recalibration before training/evaluation claims.
+Stage 1 task 7 benchmark: added compiled CPU/GPU/TPU benchmark and smoke/parity coverage; full run records a baseline when invoked, but no H100 baseline was recorded in this environment.
+Stage 2 primitives: added schema validation, mount eligibility/cadence, hit probability and seeded salvo rolls, impact queue, armor/penetration and health-tier primitives. The current implementation does not yet connect these primitives to `NavalEnv.step_env`, actual class weapon data, or replay frames; the full duel and replay acceptance cases remain outstanding.

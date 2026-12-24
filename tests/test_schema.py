@@ -27,6 +27,66 @@ def test_rejects_bad_armor_quality():
         load_classes(FIXTURES / "quality_1_3")
 
 
+def _combat_class(tmp_path, **overrides):
+    data = yaml.safe_load((FIXTURES / "classes" / "dd.yaml").read_text())
+    data.update({
+        "fire_control_quality": 1.0,
+        "torpedo_protection": 0.2,
+        "hitpoints": 2500,
+        "point_value": 40,
+        "weapons": [{"group": "main", "calibre_in": 5.0, "barrels": 5,
+                     "rounds_per_minute": 15, "max_range_m": 12000,
+                     "firing_arc_deg": [350, 10], "ammunition": 150}],
+    })
+    data.update(overrides)
+    (tmp_path / "dd.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+    return load_classes(tmp_path)["dd"]
+
+
+def test_load_class_combat_fields(tmp_path):
+    ship = _combat_class(tmp_path)
+    assert ship.fire_control_quality == 1.0
+    assert ship.torpedo_protection == 0.2
+    assert ship.hitpoints == 2500
+    assert ship.point_value == 40
+    assert ship.weapons[0].firing_arc_deg == (350.0, 10.0)
+
+
+@pytest.mark.parametrize("change,field", [
+    ({"weapons": [{"group": "main", "calibre_in": 5, "barrels": 5,
+                   "rounds_per_minute": 15, "max_range_m": 12000,
+                   "firing_arc_deg": [0, 180]}]}, "ammunition"),
+    ({"weapons": "not-a-list"}, "weapons"),
+])
+def test_rejects_missing_or_malformed_weapon_data(tmp_path, change, field):
+    with pytest.raises(SchemaError, match=field):
+        _combat_class(tmp_path, **change)
+
+
+@pytest.mark.parametrize("weapons,field", [
+    ([{"group": "main"}], "calibre_in"),
+    ([{"group": "aux", "calibre_in": 5, "barrels": 5, "rounds_per_minute": 15,
+       "max_range_m": 12000, "firing_arc_deg": [0, 180], "ammunition": 150}], "group"),
+    ([{"group": "main", "calibre_in": 0, "barrels": 5, "rounds_per_minute": 15,
+       "max_range_m": 12000, "firing_arc_deg": [0, 180], "ammunition": 150}], "calibre_in"),
+    ([{"group": "main", "calibre_in": 5, "barrels": 5, "rounds_per_minute": 15,
+       "max_range_m": 12000, "firing_arc_deg": [0, 361], "ammunition": 150}], "firing_arc_deg"),
+])
+def test_rejects_invalid_weapon_mount(tmp_path, weapons, field):
+    with pytest.raises(SchemaError, match=field):
+        _combat_class(tmp_path, weapons=weapons)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("fire_control_quality", 0), ("fire_control_quality", 1.6),
+    ("torpedo_protection", -0.1), ("torpedo_protection", 1.1),
+    ("hitpoints", 0), ("point_value", -1),
+])
+def test_rejects_invalid_combat_class_values(tmp_path, field, value):
+    with pytest.raises(SchemaError, match=field):
+        _combat_class(tmp_path, **{field: value})
+
+
 @pytest.mark.parametrize("field,value", [
     ("length_m", -5), ("displacement_t", float("nan")), ("spot_day_m", "far"),
     ("deck_in", -1), ("speed_ahead_kn", 60), ("speed_astern_kn", 30),
