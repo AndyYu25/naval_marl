@@ -37,7 +37,7 @@ def test_mount_requires_own_sighting_and_legal_target():
 
 
 def test_mount_checks_range_arc_reload_and_ammunition():
-    weapon, state = mount(firing_arc_deg=((350.0, 10.0),)), MountState(1, 0.0)
+    weapon, state = mount(firing_arc_deg=((350.0, 10.0),)), MountState(8, 0.0)
     shot = fire_mount(weapon, state, 0, 20_000, 0, 0, True, 0, 1, True)
     assert shot.fired and shot.state.ammunition == 0
     assert not fire_mount(weapon, shot.state, 20, 10_000, 0, 0, True, 0, 1, True).fired
@@ -47,7 +47,7 @@ def test_mount_checks_range_arc_reload_and_ammunition():
 
 def test_mount_accepts_separate_firing_sectors_and_rejects_the_gap():
     weapon = mount(firing_arc_deg=((350.0, 10.0), (80.0, 100.0)))
-    state = MountState(3, 0.0)
+    state = MountState(24, 0.0)
     def fire_at(bearing):
         return fire_mount(weapon, state, 0, 10_000, bearing, 0, True, 0, 1, True)
 
@@ -57,17 +57,25 @@ def test_mount_accepts_separate_firing_sectors_and_rejects_the_gap():
 
 
 def test_mount_reloads_at_rounds_per_minute_interval():
-    weapon = mount(rounds_per_minute=2.0)
+    weapon = mount(rounds_per_minute=2.0, barrels=2)
     first = fire_mount(weapon, MountState(10, 0), 0, 1000, 0, 0, True, 0, 1, True)
     assert first.fired and first.state.ready_at_s == 30
+    assert first.state.ammunition == 8
     assert not fire_mount(weapon, first.state, 29.9, 1000, 0, 0, True, 0, 1, True).fired
     second = fire_mount(weapon, first.state, 30, 1000, 0, 0, True, 0, 1, True)
     assert second.fired
 
 
+def test_mount_requires_enough_ammunition_for_all_barrels():
+    weapon = mount(barrels=3)
+    shot = fire_mount(weapon, MountState(2, 0), 0, 1000, 0, 0, True, 0, 1, True)
+    assert not shot.fired
+    assert shot.state.ammunition == 2
+
+
 def test_independent_weapon_groups_can_fire_at_different_targets():
     main, secondary = mount(group="main"), mount(group="secondary")
-    state_main, state_secondary = MountState(1, 0), MountState(1, 0)
+    state_main, state_secondary = MountState(8, 0), MountState(8, 0)
     fired_main = fire_mount(main, state_main, 0, 1000, 0, 0, True, 0, 1, True)
     fired_secondary = fire_mount(secondary, state_secondary, 0, 1000, 90, 0, True, 0, 1, True)
     assert fired_main.fired and fired_secondary.fired

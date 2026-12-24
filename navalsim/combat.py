@@ -46,10 +46,12 @@ def fire_mount(mount, state, now_s, distance_m, target_bearing_deg, ship_heading
         in_arc = in_arc | sector
     eligible = (jnp.asarray(sees_target) & (shooter_side != target_side) & target_active
                 & (distance_m <= mount.max_range_m) & in_arc
-                & (now_s >= state.ready_at_s) & (state.ammunition > 0))
+                & (now_s >= state.ready_at_s)
+                & (state.ammunition >= mount.barrels))
     new_state = MountState(
-        ammunition=jnp.where(eligible, state.ammunition - 1, state.ammunition),
-        ready_at_s=jnp.where(eligible, now_s + 60.0 / mount.rounds_per_minute,
+        ammunition=jnp.where(eligible, state.ammunition - mount.barrels, state.ammunition),
+        ready_at_s=jnp.where(eligible,
+                             now_s + 60.0 / mount.rounds_per_minute,
                              state.ready_at_s),
     )
     return FireResult(new_state, eligible)

@@ -30,8 +30,9 @@ hitpoints: 2540
 point_value: 40
 
 # Arc angles are clockwise from the bow. A start greater than the end wraps
-# through 0 degrees; [0, 360] means all-around fire. Ammunition is rounds per
-# mount, and rounds_per_minute is the mount's salvo rate.
+# through 0 degrees; [0, 360] means all-around fire. Each salvo uses one round
+# per barrel, and ammunition is the total number of rounds across the mount.
+# rounds_per_minute is the rate of each barrel, so it sets the salvo interval.
 weapons:
   - group: main
     calibre_in: 5.0
