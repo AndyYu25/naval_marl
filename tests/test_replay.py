@@ -69,3 +69,14 @@ def test_demo_writes_a_replay_of_a_moving_fleet_action(tmp_path):
     assert len(meta["ships"]) == 100 and len(frames) == 6
     first, last = np.array(frames[0]["pos"]), np.array(frames[-1]["pos"])
     assert (np.linalg.norm(last - first, axis=1) > 500).all()
+    assert len(frames[-1]["health"]) == 100
+    assert len(frames[-1]["tier"]) == 100
+
+
+def test_demo_fires_at_nearest_visible_enemy(tmp_path):
+    out = tmp_path / "duel.json.gz"
+    demo.main(["--scenario", str(DATA / "scenarios" / "destroyer_duel.yaml"),
+               "--seed", "0", "--steps", "80", "--out", str(out)])
+    _, frames = read_replay(out)
+    assert any(frame["fired"] for frame in frames)
+    assert min(min(frame["health"]) for frame in frames) < 1.0

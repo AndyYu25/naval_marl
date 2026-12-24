@@ -1,4 +1,5 @@
-"""Record a demonstration battle in which every ship steams for the middle of the map.
+"""Record a demonstration battle in which every ship steams for the middle of the map
+and fires all gun groups at the nearest visible enemy.
 
     python -m navalsim.demo --scenario data/scenarios/fleet_action.yaml --out demo.json.gz
 """
@@ -13,6 +14,8 @@ from navalsim.draw import compile_scenario
 from navalsim.env import N_SPEEDS, NavalEnv
 from navalsim.replay import frame_of, meta_of, write_replay
 from navalsim.schema import MAP_M, load_classes, load_scenario
+from navalsim.settings import N_GUN_GROUPS, TARGET_NEAREST
+from navalsim.state import MAX_SHIPS
 
 CLASS_DIR = Path(__file__).parent.parent / "data" / "classes"
 
@@ -20,7 +23,11 @@ CLASS_DIR = Path(__file__).parent.parent / "data" / "classes"
 def _toward_centre(state):
     east, north = (MAP_M / 2 - state.pos).T
     heading = jnp.round(jnp.degrees(jnp.arctan2(east, north))).astype(int) % 360
-    return {"heading": heading, "speed": jnp.full_like(heading, N_SPEEDS - 1)}
+    return {
+        "heading": heading,
+        "speed": jnp.full_like(heading, N_SPEEDS - 1),
+        "weapon_target": jnp.full((MAX_SHIPS, N_GUN_GROUPS), TARGET_NEAREST, jnp.int32),
+    }
 
 
 def main(argv=None):
@@ -32,14 +39,16 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     classes = load_classes(CLASS_DIR)
-    env = NavalEnv(compile_scenario(load_scenario(args.scenario, classes), classes))
+    env = NavalEnv(compile_scenario(load_scenario(args.scenario, classes), classes),
+                   training_multiplier=1.0)
     step = jax.jit(env.step_env)
     key = jax.random.PRNGKey(args.seed)
     _, state = env.reset(key)
     meta = meta_of(state, sorted(classes))
     frames = [frame_of(state, meta)]
-    for _ in range(args.steps):
-        _, state, _, dones, _ = step(key, state, _toward_centre(state))
+    for step_idx in range(args.steps):
+        step_key = jax.random.fold_in(key, step_idx)
+        _, state, _, dones, _ = step(step_key, state, _toward_centre(state))
         frames.append(frame_of(state, meta))
         if dones["__all__"]:
             break
