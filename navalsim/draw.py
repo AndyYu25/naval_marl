@@ -7,8 +7,12 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from navalsim.combat import empty_impact_queue
 from navalsim.schema import (FORMATION_SPACING_M, FORMATIONS, MAP_M, MAX_PER_SIDE,
                              START_KINDS, TYPES)
+from navalsim.settings import (GUN_GROUPS, IMPACT_CAPACITY, MAX_ARC_SECTORS,
+                               MAX_MOUNTS, N_GUN_GROUPS, TARGET_HOLD,
+                               default_hitpoints, default_point_value)
 from navalsim.state import MAX_SHIPS, SIDE, STATS, State, empty_history
 
 _GROUPS = len(TYPES) + 1          # up to one limit per type, plus "unlimited"
@@ -30,11 +34,25 @@ class ScenarioArrays(NamedTuple):
     night_share: jax.Array
     time_limit_s: jax.Array
     mirrored: jax.Array
+    class_hitpoints: jax.Array          # [classes]
+    class_point_value: jax.Array        # [classes]
+    class_fire_control: jax.Array       # [classes]
+    class_torpedo_protection: jax.Array # [classes]
+    mount_present: jax.Array            # [classes, MAX_MOUNTS] bool
+    mount_group: jax.Array              # [classes, MAX_MOUNTS] int32 (0=main, 1=secondary)
+    mount_calibre_in: jax.Array         # [classes, MAX_MOUNTS]
+    mount_barrels: jax.Array            # [classes, MAX_MOUNTS] int32
+    mount_rpm: jax.Array                # [classes, MAX_MOUNTS]
+    mount_max_range_m: jax.Array        # [classes, MAX_MOUNTS]
+    mount_ammo: jax.Array               # [classes, MAX_MOUNTS] int32
+    mount_arcs: jax.Array               # [classes, MAX_MOUNTS, MAX_ARC_SECTORS, 2]
+    mount_arc_present: jax.Array        # [classes, MAX_MOUNTS, MAX_ARC_SECTORS] bool
 
 
 def compile_scenario(scenario, classes):
     names = sorted(classes)
-    weights = np.zeros((2, len(names)), np.float32)
+    n_classes = len(names)
+    weights = np.zeros((2, n_classes), np.float32)
     group_of_type = np.full((2, len(TYPES)), _GROUPS - 1, np.int32)
     group_min = np.zeros((2, _GROUPS), np.int32)
     group_max = np.full((2, _GROUPS), MAX_PER_SIDE, np.int32)
@@ -45,6 +63,48 @@ def compile_scenario(scenario, classes):
             for ship_type in limit.types:
                 group_of_type[s, TYPES.index(ship_type)] = g
             group_min[s, g], group_max[s, g] = limit.min, limit.max
+
+    class_hitpoints = np.zeros(n_classes, np.float32)
+    class_point_value = np.zeros(n_classes, np.float32)
+    class_fire_control = np.ones(n_classes, np.float32)
+    class_torpedo_protection = np.zeros(n_classes, np.float32)
+    mount_present = np.zeros((n_classes, MAX_MOUNTS), bool)
+    mount_group = np.full((n_classes, MAX_MOUNTS), -1, np.int32)
+    mount_calibre_in = np.zeros((n_classes, MAX_MOUNTS), np.float32)
+    mount_barrels = np.zeros((n_classes, MAX_MOUNTS), np.int32)
+    mount_rpm = np.zeros((n_classes, MAX_MOUNTS), np.float32)
+    mount_max_range_m = np.zeros((n_classes, MAX_MOUNTS), np.float32)
+    mount_ammo = np.zeros((n_classes, MAX_MOUNTS), np.int32)
+    mount_arcs = np.zeros((n_classes, MAX_MOUNTS, MAX_ARC_SECTORS, 2), np.float32)
+    mount_arc_present = np.zeros((n_classes, MAX_MOUNTS, MAX_ARC_SECTORS), bool)
+
+    for c_idx, name in enumerate(names):
+        cls = classes[name]
+        class_hitpoints[c_idx] = (default_hitpoints(cls.displacement_t)
+                                  if cls.hitpoints is None else cls.hitpoints)
+        class_point_value[c_idx] = (default_point_value(cls.displacement_t)
+                                    if cls.point_value is None else cls.point_value)
+        class_fire_control[c_idx] = cls.fire_control_quality
+        class_torpedo_protection[c_idx] = cls.torpedo_protection
+        gun_mounts = [m for m in cls.weapons if m.group in GUN_GROUPS]
+        if len(gun_mounts) > MAX_MOUNTS:
+            raise ValueError(f"class {name!r} has {len(gun_mounts)} gun mounts (max {MAX_MOUNTS})")
+        for m_idx, mount in enumerate(gun_mounts):
+            if len(mount.firing_arc_deg) > MAX_ARC_SECTORS:
+                raise ValueError(
+                    f"class {name!r} mount {m_idx} has {len(mount.firing_arc_deg)} arcs (max {MAX_ARC_SECTORS})"
+                )
+            mount_present[c_idx, m_idx] = True
+            mount_group[c_idx, m_idx] = GUN_GROUPS.index(mount.group)
+            mount_calibre_in[c_idx, m_idx] = mount.calibre_in
+            mount_barrels[c_idx, m_idx] = mount.barrels
+            mount_rpm[c_idx, m_idx] = mount.rounds_per_minute
+            mount_max_range_m[c_idx, m_idx] = mount.max_range_m
+            mount_ammo[c_idx, m_idx] = mount.ammunition
+            for a_idx, (start, end) in enumerate(mount.firing_arc_deg):
+                mount_arcs[c_idx, m_idx, a_idx] = (start, end)
+                mount_arc_present[c_idx, m_idx, a_idx] = True
+
     return ScenarioArrays(
         counts=jnp.array(scenario.ships_per_side, jnp.int32),
         weights=jnp.array(weights),
@@ -59,6 +119,19 @@ def compile_scenario(scenario, classes):
         night_share=jnp.float32(scenario.night_share),
         time_limit_s=jnp.int32(scenario.time_limit_steps * 20),
         mirrored=jnp.bool_(scenario.mirrored),
+        class_hitpoints=jnp.array(class_hitpoints),
+        class_point_value=jnp.array(class_point_value),
+        class_fire_control=jnp.array(class_fire_control),
+        class_torpedo_protection=jnp.array(class_torpedo_protection),
+        mount_present=jnp.array(mount_present),
+        mount_group=jnp.array(mount_group),
+        mount_calibre_in=jnp.array(mount_calibre_in),
+        mount_barrels=jnp.array(mount_barrels),
+        mount_rpm=jnp.array(mount_rpm),
+        mount_max_range_m=jnp.array(mount_max_range_m),
+        mount_ammo=jnp.array(mount_ammo),
+        mount_arcs=jnp.array(mount_arcs),
+        mount_arc_present=jnp.array(mount_arc_present),
     )
 
 
@@ -157,6 +230,8 @@ def draw_battle(key, a):
     top = jnp.where(alive, stats[:, STATS.index("speed_ahead_mps")], jnp.inf)
     cruise = top.reshape(2, MAX_PER_SIDE).min(axis=1) * 2 / 3
 
+    m_present = jnp.where(alive[:, None], a.mount_present[class_id], False)
+    m_ammo = jnp.where(m_present, a.mount_ammo[class_id], 0)
     return State(
         pos=jnp.where(alive[:, None], pos, 0),
         heading_deg=jnp.where(alive, jnp.repeat(jnp.stack([head0 % 360, head1]), MAX_PER_SIDE), 0),
@@ -171,4 +246,16 @@ def draw_battle(key, a):
         contacts=empty_history(),
         night=jax.random.bernoulli(k_night, a.night_share),
         t=jnp.int32(0),
+        max_hitpoints=jnp.where(alive, a.class_hitpoints[class_id], 0.0),
+        point_value=jnp.where(alive, a.class_point_value[class_id], 0.0),
+        fire_control_quality=jnp.where(alive, a.class_fire_control[class_id], 1.0),
+        mount_present=m_present,
+        mount_group=jnp.where(m_present, a.mount_group[class_id], -1),
+        mount_ammo=m_ammo,
+        mount_max_ammo=m_ammo,
+        mount_ready_at_s=jnp.zeros((MAX_SHIPS, MAX_MOUNTS), jnp.float32),
+        held_target=jnp.full((MAX_SHIPS, N_GUN_GROUPS), TARGET_HOLD, jnp.int32),
+        held_target_s=jnp.zeros((MAX_SHIPS, N_GUN_GROUPS), jnp.float32),
+        impacts=empty_impact_queue(IMPACT_CAPACITY),
+        fired_this_step=jnp.zeros(MAX_SHIPS, bool),
     )

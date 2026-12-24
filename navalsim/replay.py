@@ -7,7 +7,7 @@ import numpy as np
 
 from navalsim.schema import MAP_M, TYPES
 from navalsim.sighting import shared_contacts, side_sightings
-from navalsim.state import STAT
+from navalsim.state import STAT, damage_tier
 
 VERSION = 1
 ACTIVE, WITHDRAWN, SUNK = 0, 1, 2
@@ -31,27 +31,36 @@ def _round(values):
     return np.round(np.asarray(values, np.float64), 1).tolist()
 
 
-def frame_of(state, meta):
+def frame_of(state, meta, events=None):
     """One moment. Ships are listed in the order of meta["ships"]."""
     slots = [ship["slot"] for ship in meta["ships"]]
     alive = np.asarray(state.alive)[slots]
     withdrawn = np.asarray(state.withdrawn)[slots]
+    health = np.asarray(state.health)[slots]
+    tier = np.asarray(damage_tier(state.health))[slots]
+    fired = np.flatnonzero(np.asarray(state.fired_this_step)[slots]).tolist()
     seen = np.asarray(side_sightings(state))[:, slots]
     contacts = shared_contacts(state)
     known = np.asarray(contacts.known)[:, slots]
     pos = np.asarray(contacts.pos)[:, slots]
     heading = np.asarray(contacts.heading)[:, slots]
     age = np.asarray(contacts.age_s)[:, slots]
-    return {
+    frame = {
         "t": int(state.t),
         "pos": _round(np.asarray(state.pos)[slots]),
         "heading": _round(np.asarray(state.heading_deg)[slots]),
         "speed": _round(np.asarray(state.speed)[slots]),
+        "health": np.round(health.astype(np.float64), 3).tolist(),
+        "tier": tier.astype(int).tolist(),
+        "fired": fired,
         "status": [SUNK if not a else WITHDRAWN if w else ACTIVE for a, w in zip(alive, withdrawn)],
         "seen": [np.flatnonzero(seen[s]).tolist() for s in (0, 1)],
         "contacts": [[[int(i), *_round(pos[s, i]), _round(heading[s, i]), int(age[s, i])]
                       for i in np.flatnonzero(known[s])] for s in (0, 1)],
     }
+    if events is not None:
+        frame["events"] = events
+    return frame
 
 
 def write_replay(path, frames, meta):

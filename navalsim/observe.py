@@ -15,6 +15,7 @@ import jax
 import jax.numpy as jnp
 
 from navalsim.schema import TYPES
+from navalsim.settings import N_GUN_GROUPS
 from navalsim.sighting import shared_contacts, side_sightings, visible
 from navalsim.state import SIDE, STATS, active, damage_tier
 
@@ -35,6 +36,7 @@ class Obs(NamedTuple):
     contacts: jax.Array  # [2, ships, len(FEATURES)]
     sees: jax.Array      # [ships, ships]
     mask: jax.Array      # [ships]
+    weapons: jax.Array   # [2, ships, N_GUN_GROUPS, 2] (ammo_frac, ready_in_s), own/friendly only
 
 
 def _rows(state, pos, heading_deg, speed, friendly, health, tier, age_s):
@@ -68,7 +70,19 @@ def observe(state):
                   jnp.zeros(friendly.shape), c.tier, c.age_s)
     contacts = jnp.where(c.known[..., None], stale, 0)
 
-    return Obs(ships=ships, contacts=contacts, sees=visible(state), mask=on)
+    group_rows = []
+    for g in range(N_GUN_GROUPS):
+        in_grp = state.mount_present & (state.mount_group == g)
+        ammo_left = jnp.where(in_grp, state.mount_ammo, 0).sum(axis=-1)
+        ammo_max = jnp.where(in_grp, state.mount_max_ammo, 0).sum(axis=-1)
+        ammo_frac = jnp.where(ammo_max > 0, ammo_left / jnp.maximum(ammo_max, 1), 0.0)
+        ready = jnp.where(in_grp, jnp.maximum(state.mount_ready_at_s - state.t, 0.0), jnp.inf).min(axis=-1)
+        ready_in = jnp.where(in_grp.any(axis=-1), ready, 0.0)
+        group_rows.append(jnp.stack([ammo_frac, ready_in], axis=-1))
+    weapon_state = jnp.stack(group_rows, axis=1)  # [ships, N_GUN_GROUPS, 2]
+    weapons = jnp.where((on[None, :] & friendly)[..., None, None], weapon_state[None, ...], 0.0)
+
+    return Obs(ships=ships, contacts=contacts, sees=visible(state), mask=on, weapons=weapons)
 
 
 def ship_view(obs, i):

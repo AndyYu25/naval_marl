@@ -5,7 +5,19 @@ from typing import NamedTuple
 import jax
 import jax.numpy as jnp
 
-from navalsim.damage import apply_damage
+from navalsim.damage import apply_damage, damage_multiplier, hit_damage, penetrates
+from navalsim.settings import (
+    DAMAGE_PER_CUBIC_IN,
+    MAX_ARC_SECTORS,
+    MAX_MOUNTS,
+    N_GUN_GROUPS,
+    SHELL_SPEED_MPS,
+    TARGET_MOST_DAMAGED,
+    TARGET_MOST_EXPENSIVE,
+    TARGET_NEAREST,
+    TARGET_WEAKEST,
+    penetration_curve_in,
+)
 
 
 class WeaponMount(NamedTuple):
@@ -139,3 +151,154 @@ def resolve_impacts(queue, now_s, health, max_hitpoints):
     damage = jnp.zeros_like(health).at[targets].add(jnp.where(due, queue.damage_hp, 0.0))
     updated = apply_damage(health, damage, max_hitpoints)
     return queue._replace(pending=queue.pending & ~due), updated
+
+
+def resolve_group_targets(weapon_target, sees, on, side, health, point_value, dist_m):
+    """Resolve per-(ship, group) action codes to valid visible enemy slots or -1."""
+    n_ships = on.shape[0]
+
+    def one_ship(i):
+        nearest = select_target_shortcut(
+            "nearest", sees[i], on, side, health, point_value, dist_m[i], side[i]
+        )
+        weakest = select_target_shortcut(
+            "weakest", sees[i], on, side, health, point_value, dist_m[i], side[i]
+        )
+        expensive = select_target_shortcut(
+            "most_expensive", sees[i], on, side, health, point_value, dist_m[i], side[i]
+        )
+        raw = weapon_target[i]
+        is_slot = (raw >= 0) & (raw < n_ships)
+        picked = jnp.where(
+            is_slot, raw,
+            jnp.where(raw == TARGET_NEAREST, nearest,
+                      jnp.where((raw == TARGET_WEAKEST) | (raw == TARGET_MOST_DAMAGED), weakest,
+                                jnp.where(raw == TARGET_MOST_EXPENSIVE, expensive, -1))),
+        )
+        idx = jnp.clip(picked, 0, n_ships - 1)
+        legal = (on[i] & (picked >= 0) & (picked < n_ships)
+                 & sees[i, idx] & (side[i] != side[idx]) & on[idx])
+        return jnp.where(legal, picked, -1)
+
+    return jax.vmap(one_ship)(jnp.arange(n_ships))
+
+
+def _enqueue_hits(queue, hit, target_idx, damage_hp, arrival_s):
+    """Enqueue all True entries of hit[ships, mounts] into the fixed ImpactQueue."""
+    n_ships, n_mounts = hit.shape
+
+    def ship_body(q, i):
+        def enqueue_ship(q_in):
+            def mount_body(qm, m):
+                next_q = schedule_impact(qm, target_idx[i, m], damage_hp[i, m], arrival_s[i, m])
+                return jax.tree_util.tree_map(
+                    lambda a, b: jnp.where(hit[i, m], a, b), next_q, qm
+                ), None
+
+            q_out, _ = jax.lax.scan(mount_body, q_in, jnp.arange(n_mounts))
+            return q_out
+
+        return jax.lax.cond(hit[i].any(), enqueue_ship, lambda q_in: q_in, q), None
+
+    final_q, _ = jax.lax.scan(ship_body, queue, jnp.arange(n_ships))
+    return final_q
+
+
+def resolve_due_impacts(state, now_s):
+    """Apply all queued shell impacts due at or before now_s and sink zero-HP ships."""
+    safe_max_hp = jnp.maximum(state.max_hitpoints, 1.0)
+    queue, health = resolve_impacts(state.impacts, now_s, state.health, safe_max_hp)
+    alive = state.alive & (health > 0.0)
+    return state._replace(impacts=queue, health=health, alive=alive)
+
+
+def fire_substep(key, state, arrays, weapon_target, shooter_turning, sees, now_s, dt,
+                 training_multiplier):
+    """Resolve targeting, mount eligibility, salvo rolls, armor checks, and queued hits."""
+    from navalsim.state import MAX_SHIPS, STAT, active
+
+    on = active(state)
+    delta = state.pos[None, :, :] - state.pos[:, None, :]
+    dist_m = jnp.linalg.norm(delta, axis=-1)
+    bearing_deg = jnp.degrees(jnp.arctan2(delta[..., 0], delta[..., 1])) % 360.0
+
+    resolved = resolve_group_targets(
+        weapon_target, sees, on, state.side, state.health, state.point_value, dist_m
+    )
+    same_target = (resolved == state.held_target) & (resolved >= 0)
+    held_target_s = jnp.where(same_target, state.held_target_s + dt, 0.0)
+
+    cids = state.class_id
+    grp = jnp.clip(state.mount_group, 0, N_GUN_GROUPS - 1)
+    ship_idx = jnp.arange(MAX_SHIPS)[:, None]
+    tgt = resolved[ship_idx, grp]
+    tgt_ok = tgt >= 0
+    tgt_idx = jnp.clip(tgt, 0, MAX_SHIPS - 1)
+
+    d = dist_m[ship_idx, tgt_idx]
+    b = bearing_deg[ship_idx, tgt_idx]
+    rel = (b - state.heading_deg[:, None] + 180.0) % 360.0 - 180.0
+
+    arcs = arrays.mount_arcs[cids]                  # [ships, mounts, sectors, 2]
+    arc_on = arrays.mount_arc_present[cids]         # [ships, mounts, sectors]
+    start, end = arcs[..., 0], arcs[..., 1]
+    rel_exp = rel[..., None]
+    sector = jnp.where(start <= end, (rel_exp >= start) & (rel_exp <= end),
+                       (rel_exp >= start) | (rel_exp <= end))
+    in_arc = (arc_on & sector).any(axis=-1)
+
+    max_range = arrays.mount_max_range_m[cids]
+    rpm = arrays.mount_rpm[cids]
+    calibre = arrays.mount_calibre_in[cids]
+    rate_mult = damage_multiplier(state.health)[:, None]
+    reload_s = 60.0 / jnp.maximum(rpm * jnp.maximum(rate_mult, 1e-6), 1e-6)
+
+    eligible = (on[:, None] & state.mount_present & tgt_ok
+                & (d <= max_range) & in_arc
+                & (now_s >= state.mount_ready_at_s)
+                & (state.mount_ammo > 0))
+
+    new_ammo = jnp.where(eligible, state.mount_ammo - 1, state.mount_ammo)
+    new_ready = jnp.where(eligible, now_s + reload_s, state.mount_ready_at_s)
+
+    target_aspect = b + 180.0 - state.heading_deg[tgt_idx]
+    p_hit = hit_probability(
+        d, jnp.maximum(max_range, 1.0),
+        night=state.night,
+        fire_control_quality=state.fire_control_quality[:, None],
+        target_length_m=state.class_stats[tgt_idx, STAT["length_m"]],
+        target_beam_m=state.class_stats[tgt_idx, STAT["beam_m"]],
+        target_aspect_deg=target_aspect,
+        target_speed_mps=jnp.abs(state.speed[tgt_idx]),
+        shooter_turning=shooter_turning[:, None],
+        shooter_health=state.health[:, None],
+        held_target_s=held_target_s[ship_idx, grp],
+        training_multiplier=training_multiplier,
+    )
+
+    k_hit, k_deck = jax.random.split(key, 2)
+    hit_keys = jax.random.split(k_hit, (MAX_SHIPS, MAX_MOUNTS))
+    deck_keys = jax.random.split(k_deck, (MAX_SHIPS, MAX_MOUNTS))
+    hit = eligible & jax.vmap(jax.vmap(salvo_hits))(hit_keys, p_hit)
+
+    p_deck = deck_hit_probability(d, jnp.maximum(max_range, 1.0))
+    is_deck = jax.vmap(jax.vmap(jax.random.bernoulli))(deck_keys, p_deck)
+    pen_in = penetration_curve_in(calibre, d, max_range)
+    deck_pen = penetrates(pen_in, state.class_stats[tgt_idx, STAT["deck_in"]],
+                          state.class_stats[tgt_idx, STAT["deck_quality"]])
+    belt_pen = penetrates(pen_in, state.class_stats[tgt_idx, STAT["belt_in"]],
+                          state.class_stats[tgt_idx, STAT["belt_quality"]])
+    pen = jnp.where(is_deck, deck_pen, belt_pen)
+    dmg_hp = hit_damage(calibre, pen, damage_per_cubic_in=DAMAGE_PER_CUBIC_IN)
+    arrival_s = now_s + shell_flight_time_s(d, shell_speed_mps=SHELL_SPEED_MPS)
+
+    new_queue = _enqueue_hits(state.impacts, hit, tgt_idx, dmg_hp, arrival_s)
+    fired = eligible.any(axis=-1)
+    return state._replace(
+        mount_ammo=new_ammo,
+        mount_ready_at_s=new_ready,
+        held_target=resolved,
+        held_target_s=held_target_s,
+        impacts=new_queue,
+        fired_this_step=state.fired_this_step | fired,
+    )

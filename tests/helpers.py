@@ -6,7 +6,7 @@ import jax.numpy as jnp
 
 from navalsim.movement import substep_move
 from navalsim.sighting import update_contacts
-from navalsim.state import MAX_SHIPS, SIDE, STATS, State, empty_history
+from navalsim.state import MAX_SHIPS, SIDE, STATS, State, empty_combat_fields, empty_history
 
 X0 = Y0 = 75_000.0
 
@@ -28,6 +28,7 @@ def blank(night=False):
         class_id=jnp.zeros(MAX_SHIPS, jnp.int32), type_id=jnp.zeros(MAX_SHIPS, jnp.int32),
         class_stats=jnp.zeros((MAX_SHIPS, len(STATS))), contacts=empty_history(),
         night=jnp.bool_(night), t=jnp.int32(0),
+        **empty_combat_fields(),
     )
 
 

@@ -2,6 +2,7 @@
 
 import jax.numpy as jnp
 
+from navalsim.damage import damage_multiplier
 from navalsim.schema import MAP_M
 from navalsim.state import STAT, active
 
@@ -9,8 +10,13 @@ from navalsim.state import STAT, active
 def substep_move(state, heading_cmd_deg, speed_cmd_mps, dt):
     stat = lambda name: state.class_stats[:, STAT[name]]
     moving = active(state)
+    tier_mult = damage_multiplier(state.health)
 
-    target = jnp.clip(speed_cmd_mps, -stat("speed_astern_mps"), stat("speed_ahead_mps"))
+    target = jnp.clip(
+        speed_cmd_mps,
+        -stat("speed_astern_mps") * tier_mult,
+        stat("speed_ahead_mps") * tier_mult,
+    )
     accel = jnp.where(target > state.speed, stat("accel_ahead_mps2"), stat("accel_astern_mps2"))
     speed = state.speed + jnp.clip(target - state.speed, -accel * dt, accel * dt)
 
