@@ -80,3 +80,14 @@ def test_demo_fires_at_nearest_visible_enemy(tmp_path):
     _, frames = read_replay(out)
     assert any(frame["fired"] for frame in frames)
     assert min(min(frame["health"]) for frame in frames) < 1.0
+
+
+def test_demo_launches_torpedoes_at_nearest_visible_enemy(tmp_path):
+    out = tmp_path / "duel_torpedoes.json.gz"
+    demo.main(["--scenario", str(DATA / "scenarios" / "destroyer_duel.yaml"),
+               "--seed", "0", "--steps", "80", "--out", str(out)])
+    _, frames = read_replay(out)
+    launched_sides = set()
+    for frame in frames:
+        launched_sides |= {entry[1] for entry in frame["torpedoes"]}
+    assert launched_sides == {0, 1}
