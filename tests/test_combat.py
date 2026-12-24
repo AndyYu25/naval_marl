@@ -20,7 +20,7 @@ from navalsim.combat import (
 
 
 def mount(**changes):
-    base = WeaponMount("main", 8.0, 8, 2.0, 20_000.0, (0.0, 360.0), 100)
+    base = WeaponMount("main", 8.0, 8, 2.0, 20_000.0, ((0.0, 360.0),), 100)
     return base._replace(**changes)
 
 
@@ -37,12 +37,23 @@ def test_mount_requires_own_sighting_and_legal_target():
 
 
 def test_mount_checks_range_arc_reload_and_ammunition():
-    weapon, state = mount(firing_arc_deg=(350.0, 10.0)), MountState(1, 0.0)
+    weapon, state = mount(firing_arc_deg=((350.0, 10.0),)), MountState(1, 0.0)
     shot = fire_mount(weapon, state, 0, 20_000, 0, 0, True, 0, 1, True)
     assert shot.fired and shot.state.ammunition == 0
     assert not fire_mount(weapon, shot.state, 20, 10_000, 0, 0, True, 0, 1, True).fired
     assert not fire_mount(weapon, state, 0, 20_001, 0, 0, True, 0, 1, True).fired
     assert not fire_mount(weapon, state, 0, 10_000, 20, 0, True, 0, 1, True).fired
+
+
+def test_mount_accepts_separate_firing_sectors_and_rejects_the_gap():
+    weapon = mount(firing_arc_deg=((350.0, 10.0), (80.0, 100.0)))
+    state = MountState(3, 0.0)
+    def fire_at(bearing):
+        return fire_mount(weapon, state, 0, 10_000, bearing, 0, True, 0, 1, True)
+
+    assert fire_at(0).fired
+    assert fire_at(90).fired
+    assert not fire_at(45).fired
 
 
 def test_mount_reloads_at_rounds_per_minute_interval():

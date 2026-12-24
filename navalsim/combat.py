@@ -14,7 +14,7 @@ class WeaponMount(NamedTuple):
     barrels: int
     rounds_per_minute: float
     max_range_m: float
-    firing_arc_deg: tuple[float, float]
+    firing_arc_deg: tuple[tuple[float, float], ...]
     ammunition: int
 
 
@@ -39,9 +39,11 @@ def fire_mount(mount, state, now_s, distance_m, target_bearing_deg, ship_heading
                sees_target, shooter_side, target_side, target_active):
     """Fire one salvo when sight, side, range, arc, reload, and ammunition allow it."""
     relative = (target_bearing_deg - ship_heading_deg) % 360
-    start, end = mount.firing_arc_deg
-    in_arc = ((relative >= start) & (relative <= end) if start <= end
-              else ((relative >= start) | (relative <= end)))
+    in_arc = jnp.zeros_like(relative, dtype=bool)
+    for start, end in mount.firing_arc_deg:
+        sector = ((relative >= start) & (relative <= end) if start <= end
+                  else ((relative >= start) | (relative <= end)))
+        in_arc = in_arc | sector
     eligible = (jnp.asarray(sees_target) & (shooter_side != target_side) & target_active
                 & (distance_m <= mount.max_range_m) & in_arc
                 & (now_s >= state.ready_at_s) & (state.ammunition > 0))

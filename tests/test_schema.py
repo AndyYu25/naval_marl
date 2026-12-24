@@ -36,7 +36,7 @@ def _combat_class(tmp_path, **overrides):
         "point_value": 40,
         "weapons": [{"group": "main", "calibre_in": 5.0, "barrels": 5,
                      "rounds_per_minute": 15, "max_range_m": 12000,
-                     "firing_arc_deg": [350, 10], "ammunition": 150}],
+                     "firing_arc_deg": [[350, 10], [80, 100]], "ammunition": 150}],
     })
     data.update(overrides)
     (tmp_path / "dd.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
@@ -49,7 +49,16 @@ def test_load_class_combat_fields(tmp_path):
     assert ship.torpedo_protection == 0.2
     assert ship.hitpoints == 2500
     assert ship.point_value == 40
-    assert ship.weapons[0].firing_arc_deg == (350.0, 10.0)
+    assert ship.weapons[0].firing_arc_deg == ((350.0, 10.0), (80.0, 100.0))
+
+
+def test_load_class_normalizes_legacy_single_firing_arc(tmp_path):
+    ship = _combat_class(tmp_path, weapons=[{
+        "group": "main", "calibre_in": 5.0, "barrels": 5,
+        "rounds_per_minute": 15, "max_range_m": 12000,
+        "firing_arc_deg": [350, 10], "ammunition": 150,
+    }])
+    assert ship.weapons[0].firing_arc_deg == ((350.0, 10.0),)
 
 
 @pytest.mark.parametrize("change,field", [

@@ -79,7 +79,7 @@ class WeaponMountData:
     barrels: int
     rounds_per_minute: float
     max_range_m: float
-    firing_arc_deg: tuple
+    firing_arc_deg: tuple[tuple[float, float], ...]
     ammunition: int
 
 
@@ -183,13 +183,22 @@ def _load_weapon(path, data):
         if not _is_int(data[field]) or (data[field] < 0 if field == "ammunition" else data[field] <= 0):
             raise SchemaError(field, f"{data[field]!r} in {path.name} is invalid")
     arc = data["firing_arc_deg"]
-    if (not isinstance(arc, list) or len(arc) != 2
-            or any(not _is_number(v) or not 0 <= v <= 360 for v in arc)
-            or (arc[0] == arc[1] and arc != [0, 360])):
-        raise SchemaError("firing_arc_deg", f"{arc!r} in {path.name} must be two degrees in [0, 360]")
+    # Accept the former single-pair YAML shape while normalizing all mounts to
+    # a tuple of sectors. New files can provide [[start, end], ...].
+    if (isinstance(arc, list) and len(arc) == 2
+            and all(_is_number(v) for v in arc)):
+        arc = [arc]
+    valid_arc = (isinstance(arc, list) and bool(arc)
+                 and all(isinstance(sector, list) and len(sector) == 2
+                         and all(_is_number(v) and 0 <= v <= 360 for v in sector)
+                         and (sector[0] != sector[1] or sector == [0, 360])
+                         for sector in arc))
+    if not valid_arc:
+        raise SchemaError("firing_arc_deg", f"{data['firing_arc_deg']!r} in {path.name} must be a non-empty list of degree pairs in [0, 360]")
     return WeaponMountData(data["group"], float(data["calibre_in"]), data["barrels"],
                            float(data["rounds_per_minute"]), float(data["max_range_m"]),
-                           tuple(float(v) for v in arc), data["ammunition"])
+                           tuple(tuple(float(v) for v in sector) for sector in arc),
+                           data["ammunition"])
 
 
 def load_classes(directory):

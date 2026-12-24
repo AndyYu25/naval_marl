@@ -1,0 +1,72 @@
+# Copy this file and replace every illustrative value and source with values
+# for your ship. Keep examples outside data/classes/ so they are not loaded as
+# part of the simulator's ship library.
+
+type: destroyer
+
+# Hull, movement, and spotting. Speeds are entered in knots; the loader
+# converts them to metres per second. Distances are metres.
+length_m: 114.8
+beam_m: 12.0
+displacement_t: 2540
+speed_ahead_kn: 36.5
+speed_astern_kn: 14.6
+turn_radius_m: 344
+accel_ahead_mps2: 0.15
+accel_astern_mps2: 0.2
+spot_day_m: 20000
+spot_night_m: 18000
+
+# Armor thickness is inches. Quality is a dimensionless multiplier.
+deck_in: 0.5
+deck_quality: 0.8
+belt_in: 0.5
+belt_quality: 0.8
+
+# Combat values. Torpedo protection is a damage-reduction fraction from 0 to 1.
+fire_control_quality: 1.0
+torpedo_protection: 0.0
+hitpoints: 2540
+point_value: 40
+
+# Arc angles are clockwise from the bow. A start greater than the end wraps
+# through 0 degrees; [0, 360] means all-around fire. Ammunition is rounds per
+# mount, and rounds_per_minute is the mount's salvo rate.
+weapons:
+  - group: main
+    calibre_in: 5.0
+    barrels: 5
+    rounds_per_minute: 15
+    max_range_m: 15000
+    firing_arc_deg: [[350, 10], [170, 190]]
+    ammunition: 150
+  - group: secondary
+    calibre_in: 0.5
+    barrels: 2
+    rounds_per_minute: 600
+    max_range_m: 2000
+    firing_arc_deg: [[0, 360]]
+    ammunition: 2000
+
+# Record where each figure came from. Use a source URL or prefix an estimate
+# with "estimate:". These example combat values are illustrative placeholders.
+sources:
+  length_m: "https://en.wikipedia.org/wiki/Fletcher-class_destroyer"
+  beam_m: "https://en.wikipedia.org/wiki/Fletcher-class_destroyer"
+  displacement_t: "https://en.wikipedia.org/wiki/Fletcher-class_destroyer"
+  speed_ahead_kn: "https://en.wikipedia.org/wiki/Fletcher-class_destroyer"
+  speed_astern_kn: "estimate: example value; replace with a sourced figure"
+  turn_radius_m: "estimate: example value; replace with a sourced figure"
+  accel_ahead_mps2: "estimate: example value; replace with a sourced figure"
+  accel_astern_mps2: "estimate: example value; replace with a sourced figure"
+  spot_day_m: "estimate: example value; replace with a sourced figure"
+  spot_night_m: "estimate: example value; replace with a sourced figure"
+  deck_in: "estimate: example value; replace with a sourced figure"
+  deck_quality: "estimate: example value; replace with a sourced figure"
+  belt_in: "estimate: example value; replace with a sourced figure"
+  belt_quality: "estimate: example value; replace with a sourced figure"
+  fire_control_quality: "estimate: illustrative placeholder"
+  torpedo_protection: "estimate: illustrative placeholder"
+  hitpoints: "estimate: illustrative placeholder"
+  point_value: "estimate: illustrative placeholder"
+  weapons: "estimate: illustrative placeholder mounts; replace with sourced figures"
