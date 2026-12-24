@@ -4,6 +4,11 @@ import pytest
 import yaml
 
 from navalsim.schema import KNOT, SchemaError, load_classes, load_scenario
+from navalsim.settings import (
+    N_GUN_GROUPS, N_WEAPON_GROUPS, TORPEDO_CAPACITY, TORPEDO_CAPACITY_PER_SIDE,
+    default_torpedo_speed_mps, default_torpedo_spot_range_m,
+    default_torpedo_spread_deg, default_torpedo_warhead_hp,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 DATA = Path(__file__).parent.parent / "data"
@@ -191,3 +196,61 @@ def test_the_five_scenarios_load():
         "battle_line": (5, 15), "fleet_action": (50, 50),
     }
     assert [k for k, v in loaded.items() if not v.mirrored] == ["battle_line"]
+
+
+def test_torpedo_settings_defaults_lookup_and_interpolate():
+    assert N_GUN_GROUPS == 2 and N_WEAPON_GROUPS == 3
+    assert TORPEDO_CAPACITY == 2 * TORPEDO_CAPACITY_PER_SIDE == 1024
+    assert default_torpedo_speed_mps(18.0) == pytest.approx(20.0)
+    assert default_torpedo_speed_mps(21.0) == pytest.approx(21.5)
+    assert default_torpedo_speed_mps(24.0) == pytest.approx(25.0)
+    assert default_torpedo_speed_mps(19.5) == pytest.approx(20.75)
+    assert default_torpedo_speed_mps(12.0) == pytest.approx(20.0)   # clamped low
+    assert default_torpedo_speed_mps(30.0) == pytest.approx(25.0)   # clamped high
+    assert default_torpedo_warhead_hp(18.0) < default_torpedo_warhead_hp(21.0) < default_torpedo_warhead_hp(24.0)
+    assert default_torpedo_spot_range_m(21.0) == pytest.approx(1500.0)
+    assert default_torpedo_spread_deg(21.0) == pytest.approx(6.0)
+
+
+def test_load_torpedo_optional_overrides(tmp_path):
+    ship = _combat_class(tmp_path, weapons=[{
+        "group": "torpedo", "calibre_in": 21.0, "barrels": 5,
+        "rounds_per_minute": 1, "max_range_m": 11000,
+        "firing_arc_deg": [[-180, 180]], "ammunition": 10,
+        "speed_kn": 45.0, "warhead_damage": 1800.0,
+        "spot_range_m": 1000.0, "spread_deg": 8.0,
+    }])
+    w = ship.weapons[0]
+    assert w.speed_mps == pytest.approx(45.0 * KNOT)
+    assert w.warhead_damage == pytest.approx(1800.0)
+    assert w.spot_range_m == pytest.approx(1000.0)
+    assert w.spread_deg == pytest.approx(8.0)
+
+
+def test_load_torpedo_without_overrides_defaults_none(tmp_path):
+    ship = _combat_class(tmp_path, weapons=[{
+        "group": "torpedo", "calibre_in": 21.0, "barrels": 5,
+        "rounds_per_minute": 1, "max_range_m": 11000,
+        "firing_arc_deg": [[-180, 180]], "ammunition": 10,
+    }])
+    w = ship.weapons[0]
+    assert (w.speed_mps, w.warhead_damage, w.spot_range_m, w.spread_deg) == (None, None, None, None)
+
+
+@pytest.mark.parametrize("group,extra,field", [
+    ("main", {"speed_kn": 40}, "speed_kn"),
+    ("secondary", {"warhead_damage": 500}, "warhead_damage"),
+    ("torpedo", {"speed_kn": 0}, "speed_kn"),
+    ("torpedo", {"speed_kn": 101}, "speed_kn"),
+    ("torpedo", {"warhead_damage": 0}, "warhead_damage"),
+    ("torpedo", {"spot_range_m": 0}, "spot_range_m"),
+    ("torpedo", {"spot_range_m": 200_000}, "spot_range_m"),
+    ("torpedo", {"spread_deg": -1}, "spread_deg"),
+    ("torpedo", {"spread_deg": 61}, "spread_deg"),
+])
+def test_rejects_invalid_torpedo_override_fields(tmp_path, group, extra, field):
+    mount = {"group": group, "calibre_in": 21.0, "barrels": 4,
+             "rounds_per_minute": 1, "max_range_m": 10000,
+             "firing_arc_deg": [[-180, 180]], "ammunition": 8, **extra}
+    with pytest.raises(SchemaError, match=field):
+        _combat_class(tmp_path, weapons=[mount])

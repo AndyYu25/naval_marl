@@ -45,6 +45,21 @@ def frame_of(state, meta, events=None):
     pos = np.asarray(contacts.pos)[:, slots]
     heading = np.asarray(contacts.heading)[:, slots]
     age = np.asarray(contacts.age_s)[:, slots]
+    pool = state.torpedoes
+    alive_index = np.flatnonzero(np.asarray(pool.alive))
+    alive_index = alive_index[np.argsort(np.asarray(pool.torp_id)[alive_index], kind="stable")]
+    t_pos = np.asarray(pool.pos, np.float64)[alive_index]
+    t_vel = np.asarray(pool.vel, np.float64)[alive_index]
+    t_id = np.asarray(pool.torp_id)[alive_index]
+    t_side = np.asarray(pool.side)[alive_index]
+    t_speed = np.linalg.norm(t_vel, axis=-1)
+    t_heading = np.degrees(np.arctan2(t_vel[:, 0], t_vel[:, 1])) % 360.0
+    torpedoes = [
+        [int(t_id[k]), int(t_side[k]), round(float(t_pos[k, 0]), 1),
+         round(float(t_pos[k, 1]), 1), round(float(t_heading[k]), 1) % 360.0,
+         round(float(t_speed[k]), 1)]
+        for k in range(len(alive_index))
+    ]
     frame = {
         "t": int(state.t),
         "pos": _round(np.asarray(state.pos)[slots]),
@@ -57,6 +72,7 @@ def frame_of(state, meta, events=None):
         "seen": [np.flatnonzero(seen[s]).tolist() for s in (0, 1)],
         "contacts": [[[int(i), *_round(pos[s, i]), _round(heading[s, i]), int(age[s, i])]
                       for i in np.flatnonzero(known[s])] for s in (0, 1)],
+        "torpedoes": torpedoes,
     }
     if events is not None:
         frame["events"] = events

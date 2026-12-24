@@ -132,7 +132,7 @@ def test_observe_weapons_hides_enemy_state():
     env = make_env()
     state = _place_duel(env, 8_000.0)
     obs, state, _, _, _ = env.step_env(K(3), state, _hold_and_fire(state))
-    assert obs.weapons.shape == (2, MAX_SHIPS, 2, 2)
+    assert obs.weapons.shape == (2, MAX_SHIPS, 3, 2)
     assert float(obs.weapons[0, 0, 0, 0]) < 1.0   # side 0 sees own main ammo fraction
     assert not obs.weapons[0, 50].any()           # side 0 cannot see side 1 weapon state
     assert not obs.weapons[1, 0].any()            # side 1 cannot see side 0 weapon state
@@ -175,7 +175,7 @@ def test_combat_step_runs_under_jit_and_vmap():
     obs, after, _, _, _ = step(jax.vmap(K)(jnp.arange(10, 13)), states, actions)
     assert jnp.isfinite(after.health).all()
     assert ((after.health >= 0.0) & (after.health <= 1.0)).all()
-    assert obs.weapons.shape == (3, 2, MAX_SHIPS, 2, 2)
+    assert obs.weapons.shape == (3, 2, MAX_SHIPS, 3, 2)
 
 
 def test_equal_duel_is_side_swap_symmetric_in_distribution():

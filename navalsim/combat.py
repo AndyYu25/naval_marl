@@ -212,6 +212,15 @@ def resolve_due_impacts(state, now_s):
     return state._replace(impacts=queue, health=health, alive=alive)
 
 
+def in_firing_arc(rel_deg, arcs, arc_present):
+    """[ships, mounts] bool: is the relative bearing inside any present sector?"""
+    start, end = arcs[..., 0], arcs[..., 1]
+    rel = jnp.asarray(rel_deg)[..., None]
+    sector = jnp.where(start <= end, (rel >= start) & (rel <= end),
+                       (rel >= start) | (rel <= end))
+    return (arc_present & sector).any(axis=-1)
+
+
 def fire_substep(key, state, arrays, weapon_target, shooter_turning, sees, now_s, dt,
                  training_multiplier):
     """Resolve targeting, mount eligibility, salvo rolls, armor checks, and queued hits."""
@@ -229,6 +238,8 @@ def fire_substep(key, state, arrays, weapon_target, shooter_turning, sees, now_s
     held_target_s = jnp.where(same_target, state.held_target_s + dt, 0.0)
 
     cids = state.class_id
+    is_gun = (state.mount_present & (state.mount_group >= 0)
+              & (state.mount_group < N_GUN_GROUPS))
     grp = jnp.clip(state.mount_group, 0, N_GUN_GROUPS - 1)
     ship_idx = jnp.arange(MAX_SHIPS)[:, None]
     tgt = resolved[ship_idx, grp]
@@ -241,11 +252,7 @@ def fire_substep(key, state, arrays, weapon_target, shooter_turning, sees, now_s
 
     arcs = arrays.mount_arcs[cids]                  # [ships, mounts, sectors, 2]
     arc_on = arrays.mount_arc_present[cids]         # [ships, mounts, sectors]
-    start, end = arcs[..., 0], arcs[..., 1]
-    rel_exp = rel[..., None]
-    sector = jnp.where(start <= end, (rel_exp >= start) & (rel_exp <= end),
-                       (rel_exp >= start) | (rel_exp <= end))
-    in_arc = (arc_on & sector).any(axis=-1)
+    in_arc = in_firing_arc(rel, arcs, arc_on)
 
     max_range = arrays.mount_max_range_m[cids]
     rpm = arrays.mount_rpm[cids]
@@ -253,7 +260,7 @@ def fire_substep(key, state, arrays, weapon_target, shooter_turning, sees, now_s
     rate_mult = damage_multiplier(state.health)[:, None]
     reload_s = 60.0 / jnp.maximum(rpm * jnp.maximum(rate_mult, 1e-6), 1e-6)
 
-    eligible = (on[:, None] & state.mount_present & tgt_ok
+    eligible = (on[:, None] & is_gun & tgt_ok
                 & (d <= max_range) & in_arc
                 & (now_s >= state.mount_ready_at_s)
                 & (state.mount_ammo > 0))

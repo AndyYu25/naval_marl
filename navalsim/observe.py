@@ -14,10 +14,11 @@ from typing import NamedTuple
 import jax
 import jax.numpy as jnp
 
-from navalsim.schema import TYPES
-from navalsim.settings import N_GUN_GROUPS
+from navalsim.schema import MAP_M, TYPES
+from navalsim.settings import MAX_OBS_TORPEDOES, N_WEAPON_GROUPS
 from navalsim.sighting import shared_contacts, side_sightings, visible
 from navalsim.state import SIDE, STATS, active, damage_tier
+from navalsim.torpedoes import compute_torpedo_visibility
 
 _SCALE = {
     "length_m": 300, "beam_m": 40, "displacement_t": 70_000, "speed_ahead_mps": 25,
@@ -36,7 +37,8 @@ class Obs(NamedTuple):
     contacts: jax.Array  # [2, ships, len(FEATURES)]
     sees: jax.Array      # [ships, ships]
     mask: jax.Array      # [ships]
-    weapons: jax.Array   # [2, ships, N_GUN_GROUPS, 2] (ammo_frac, ready_in_s), own/friendly only
+    weapons: jax.Array   # [2, ships, N_WEAPON_GROUPS, 2] (ammo_frac, ready_in_s), own/friendly only
+    torpedoes: jax.Array # [2, MAX_OBS_TORPEDOES, 6] (present, x, y, vx, vy, friendly)
 
 
 def _rows(state, pos, heading_deg, speed, friendly, health, tier, age_s):
@@ -71,7 +73,7 @@ def observe(state):
     contacts = jnp.where(c.known[..., None], stale, 0)
 
     group_rows = []
-    for g in range(N_GUN_GROUPS):
+    for g in range(N_WEAPON_GROUPS):
         in_grp = state.mount_present & (state.mount_group == g)
         ammo_left = jnp.where(in_grp, state.mount_ammo, 0).sum(axis=-1)
         ammo_max = jnp.where(in_grp, state.mount_max_ammo, 0).sum(axis=-1)
@@ -79,10 +81,36 @@ def observe(state):
         ready = jnp.where(in_grp, jnp.maximum(state.mount_ready_at_s - state.t, 0.0), jnp.inf).min(axis=-1)
         ready_in = jnp.where(in_grp.any(axis=-1), ready, 0.0)
         group_rows.append(jnp.stack([ammo_frac, ready_in], axis=-1))
-    weapon_state = jnp.stack(group_rows, axis=1)  # [ships, N_GUN_GROUPS, 2]
+    weapon_state = jnp.stack(group_rows, axis=1)  # [ships, N_WEAPON_GROUPS, 2]
     weapons = jnp.where((on[None, :] & friendly)[..., None, None], weapon_state[None, ...], 0.0)
 
-    return Obs(ships=ships, contacts=contacts, sees=visible(state), mask=on, weapons=weapons)
+    pool = state.torpedoes
+    visibility = compute_torpedo_visibility(pool, state.pos, state.alive, state.withdrawn, state.side)
+    dist = jnp.linalg.norm(state.pos[:, None, :] - pool.pos[None, :, :], axis=-1)
+    torpedo_rows = []
+    for s in (0, 1):
+        own = on & (state.side == s)
+        min_dist = jnp.where(own[:, None], dist, jnp.inf).min(axis=0)
+        friendly_torp = pool.side == s
+        vis = visibility[s]
+        score = jnp.where(vis, min_dist + jnp.where(friendly_torp, 1e9, 0.0), jnp.inf)
+        pick = jnp.argsort(score, stable=True)[:MAX_OBS_TORPEDOES]
+        chosen_present = vis[pick]
+        p = pool.pos[pick]
+        v = pool.vel[pick]
+        present_f = chosen_present.astype(jnp.float32)
+        torpedo_rows.append(jnp.stack([
+            present_f,
+            jnp.where(chosen_present, p[:, 0] / MAP_M, 0.0),
+            jnp.where(chosen_present, p[:, 1] / MAP_M, 0.0),
+            jnp.where(chosen_present, v[:, 0] / 30.0, 0.0),
+            jnp.where(chosen_present, v[:, 1] / 30.0, 0.0),
+            jnp.where(chosen_present, friendly_torp[pick].astype(jnp.float32), 0.0),
+        ], axis=-1))
+    torpedoes = jnp.stack(torpedo_rows, axis=0)  # [2, MAX_OBS_TORPEDOES, 6]
+
+    return Obs(ships=ships, contacts=contacts, sees=visible(state), mask=on,
+               weapons=weapons, torpedoes=torpedoes)
 
 
 def ship_view(obs, i):

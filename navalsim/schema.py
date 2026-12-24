@@ -81,6 +81,10 @@ class WeaponMountData:
     max_range_m: float
     firing_arc_deg: tuple[tuple[float, float], ...]
     ammunition: int
+    speed_mps: float | None = None
+    warhead_damage: float | None = None
+    spot_range_m: float | None = None
+    spread_deg: float | None = None
 
 
 @dataclass(frozen=True)
@@ -171,11 +175,16 @@ def _load_class(path):
 def _load_weapon(path, data):
     fields = ("group", "calibre_in", "barrels", "rounds_per_minute", "max_range_m",
               "firing_arc_deg", "ammunition")
+    torpedo_optional = ("speed_kn", "warhead_damage", "spot_range_m", "spread_deg")
     if not isinstance(data, dict):
         raise SchemaError("weapons", f"each mount in {path.name} must be a mapping")
-    _check_keys(path, data, fields)
+    _check_keys(path, data, fields, optional=torpedo_optional)
     if data["group"] not in ("main", "secondary", "torpedo"):
         raise SchemaError("group", f"{data['group']!r} in {path.name} is invalid")
+    if data["group"] != "torpedo":
+        for field in torpedo_optional:
+            if field in data:
+                raise SchemaError(field, f"{field!r} in {path.name} is only valid on torpedo mounts")
     for field in ("calibre_in", "rounds_per_minute", "max_range_m"):
         if not _is_number(data[field]) or data[field] <= 0:
             raise SchemaError(field, f"{data[field]!r} in {path.name} must be above 0")
@@ -195,10 +204,35 @@ def _load_weapon(path, data):
                          for sector in arc))
     if not valid_arc:
         raise SchemaError("firing_arc_deg", f"{data['firing_arc_deg']!r} in {path.name} must be a non-empty list of degree pairs in [-180, 180]")
+
+    speed_mps = warhead_damage = spot_range_m = spread_deg = None
+    if data["group"] == "torpedo":
+        if "speed_kn" in data:
+            value = data["speed_kn"]
+            if not _is_number(value) or not 0 < value <= 100:
+                raise SchemaError("speed_kn", f"{value!r} in {path.name} is outside (0, 100]")
+            speed_mps = float(value) * KNOT
+        if "warhead_damage" in data:
+            value = data["warhead_damage"]
+            if not _is_number(value) or value <= 0:
+                raise SchemaError("warhead_damage", f"{value!r} in {path.name} must be above 0")
+            warhead_damage = float(value)
+        if "spot_range_m" in data:
+            value = data["spot_range_m"]
+            if not _is_number(value) or not 0 < value <= MAP_M:
+                raise SchemaError("spot_range_m", f"{value!r} in {path.name} is outside (0, {MAP_M:.0f}]")
+            spot_range_m = float(value)
+        if "spread_deg" in data:
+            value = data["spread_deg"]
+            if not _is_number(value) or not 0 <= value <= 60:
+                raise SchemaError("spread_deg", f"{value!r} in {path.name} is outside [0, 60]")
+            spread_deg = float(value)
     return WeaponMountData(data["group"], float(data["calibre_in"]), data["barrels"],
                            float(data["rounds_per_minute"]), float(data["max_range_m"]),
                            tuple(tuple(float(v) for v in sector) for sector in arc),
-                           data["ammunition"])
+                           data["ammunition"], speed_mps=speed_mps,
+                           warhead_damage=warhead_damage, spot_range_m=spot_range_m,
+                           spread_deg=spread_deg)
 
 
 def load_classes(directory):

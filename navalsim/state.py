@@ -8,7 +8,10 @@ import jax.numpy as jnp
 
 from navalsim.combat import ImpactQueue, empty_impact_queue
 from navalsim.schema import MAX_PER_SIDE
-from navalsim.settings import IMPACT_CAPACITY, MAX_MOUNTS, N_GUN_GROUPS, TARGET_HOLD
+from navalsim.settings import (
+    IMPACT_CAPACITY, MAX_MOUNTS, N_WEAPON_GROUPS, TARGET_HOLD, TORPEDO_CAPACITY,
+)
+from navalsim.torpedoes import TorpedoPool, empty_torpedo_pool
 
 MAX_SHIPS = 2 * MAX_PER_SIDE
 DECISION_S = 20
@@ -75,15 +78,18 @@ class State(NamedTuple):
     max_hitpoints: jax.Array
     point_value: jax.Array
     fire_control_quality: jax.Array
+    torpedo_protection: jax.Array # [ships] float32
     mount_present: jax.Array     # [ships, MAX_MOUNTS] bool
-    mount_group: jax.Array       # [ships, MAX_MOUNTS] int32 (0=main, 1=secondary, -1=none)
+    mount_group: jax.Array       # [ships, MAX_MOUNTS] int32 (0=main, 1=secondary, 2=torpedo, -1=none)
     mount_ammo: jax.Array        # [ships, MAX_MOUNTS] int32
     mount_max_ammo: jax.Array    # [ships, MAX_MOUNTS] int32
     mount_ready_at_s: jax.Array  # [ships, MAX_MOUNTS] float32
-    held_target: jax.Array       # [ships, N_GUN_GROUPS] int32
-    held_target_s: jax.Array     # [ships, N_GUN_GROUPS] float32
+    held_target: jax.Array       # [ships, N_WEAPON_GROUPS] int32
+    held_target_s: jax.Array     # [ships, N_WEAPON_GROUPS] float32
     impacts: ImpactQueue
     fired_this_step: jax.Array   # [ships] bool
+    torpedoes: TorpedoPool
+    collision_active: jax.Array  # [ships, ships] bool
 
 
 def empty_combat_fields():
@@ -94,15 +100,18 @@ def empty_combat_fields():
         max_hitpoints=zeros,
         point_value=zeros,
         fire_control_quality=jnp.ones(MAX_SHIPS, jnp.float32),
+        torpedo_protection=zeros,
         mount_present=jnp.zeros((MAX_SHIPS, MAX_MOUNTS), bool),
         mount_group=jnp.full((MAX_SHIPS, MAX_MOUNTS), -1, jnp.int32),
         mount_ammo=zero_mounts_i,
         mount_max_ammo=zero_mounts_i,
         mount_ready_at_s=jnp.zeros((MAX_SHIPS, MAX_MOUNTS), jnp.float32),
-        held_target=jnp.full((MAX_SHIPS, N_GUN_GROUPS), TARGET_HOLD, jnp.int32),
-        held_target_s=jnp.zeros((MAX_SHIPS, N_GUN_GROUPS), jnp.float32),
+        held_target=jnp.full((MAX_SHIPS, N_WEAPON_GROUPS), TARGET_HOLD, jnp.int32),
+        held_target_s=jnp.zeros((MAX_SHIPS, N_WEAPON_GROUPS), jnp.float32),
         impacts=empty_impact_queue(IMPACT_CAPACITY),
         fired_this_step=jnp.zeros(MAX_SHIPS, bool),
+        torpedoes=empty_torpedo_pool(TORPEDO_CAPACITY),
+        collision_active=jnp.zeros((MAX_SHIPS, MAX_SHIPS), bool),
     )
 
 
