@@ -240,6 +240,15 @@ def test_shells_in_flight_miss_a_withdrawn_ship():
     assert float(after.health[50]) == 1.0 and not bool(after.impacts.pending.any())
 
 
+@pytest.mark.parametrize("range_m,low,high", [
+    (9_000, .08, .14), (18_000, .03, .05), (27_000, .005, .02)])
+def test_battleship_hit_rate_matches_calibration(range_m, low, high):
+    p = hit_probability(range_m, 39_000, target_length_m=270, target_beam_m=33,
+                        target_aspect_deg=90, target_speed_mps=0,
+                        held_target_s=150, training_multiplier=1)
+    assert low <= p <= high
+
+
 def test_target_shortcuts_never_select_unseen_or_inactive_ships():
     seen = jnp.array([True, True, False, True])
     active = jnp.array([True, False, True, True])

@@ -9,7 +9,8 @@ import numpy as np
 import pytest
 
 from helpers import Y0, run, two_ships
-from navalsim.draw import compile_scenario
+from navalsim.combat import binomial_hits, fire_substep
+from navalsim.draw import compile_scenario, draw_battle
 from navalsim.env import NavalEnv
 from navalsim.observe import observe
 from navalsim.replay import frame_of, meta_of
@@ -20,7 +21,7 @@ from navalsim.settings import (
     default_hitpoints,
     default_point_value,
 )
-from navalsim.sighting import update_contacts
+from navalsim.sighting import update_contacts, visible
 from navalsim.state import MAX_SHIPS, STAT
 
 DATA = Path(__file__).parent.parent / "data"
@@ -213,6 +214,76 @@ def test_default_weapon_action_holds_fire():
     })
     assert not bool(info["fired"].any())
     np.testing.assert_array_equal(np.asarray(after.mount_ammo), ammo_before)
+
+
+def _nine_gun_arrays():
+    mount = WeaponMountData("main", 16.0, 9, 1.0, 30_000.0, ((-180.0, 180.0),), 100)
+    custom = dict(CLASSES)
+    for name in ("fletcher", "kagero"):
+        custom[name] = replace(CLASSES[name], weapons=(mount,))
+    scenario = replace(
+        load_scenario(DATA / "scenarios" / "destroyer_duel.yaml", custom),
+        start_kinds=("opposed",), night_share=0.0, distance_m=(8_000.0, 8_000.0),
+    )
+    return compile_scenario(scenario, custom)
+
+
+def _nine_gun_duel_state(arrays):
+    state = draw_battle(K(0), arrays)
+    pos = state.pos.at[0].set(jnp.array([75_000.0, 70_000.0]))
+    pos = pos.at[50].set(jnp.array([75_000.0, 78_000.0]))
+    heading = state.heading_deg.at[0].set(0.0).at[50].set(180.0)
+    speed = jnp.zeros(state.pos.shape[0])
+    state = state._replace(
+        pos=pos, heading_deg=heading, speed=speed,
+        mount_present=state.mount_present.at[50].set(False),
+        mount_group=state.mount_group.at[50].set(-1),
+        mount_ammo=state.mount_ammo.at[50].set(0),
+        mount_max_ammo=state.mount_max_ammo.at[50].set(0),
+        max_hitpoints=state.max_hitpoints.at[50].set(1e9),
+    )
+    return update_contacts(state)
+
+
+def _fire_once(state, arrays, training_multiplier=1e6):
+    n = state.pos.shape[0]
+    targets = jnp.full((n, 3), TARGET_NEAREST, jnp.int32)
+    return fire_substep(K(0), state, arrays, targets, jnp.zeros(n, bool),
+                        visible(state), 0.0, 2.0, training_multiplier)
+
+
+def test_salvo_fires_every_barrel():
+    arrays = _nine_gun_arrays()
+    after = _fire_once(_nine_gun_duel_state(arrays), arrays)
+    assert int(after.impacts.pending.sum()) == 1
+    assert float(after.impacts.damage_hp.sum()) == pytest.approx(9 * 16 ** 3)
+
+
+def test_salvo_spends_one_round_per_barrel():
+    arrays = _nine_gun_arrays()
+    state = _nine_gun_duel_state(arrays)
+    before = int(state.mount_ammo[0, 0])
+    after = _fire_once(state, arrays)
+    assert int(after.mount_ammo[0, 0]) == before - 1
+    assert int(after.mount_ammo[50].sum()) == 0
+
+
+def test_hit_count_follows_binomial():
+    keys = jax.random.split(K(7), 2000)
+    hits = jax.vmap(binomial_hits, in_axes=(0, None, 0))(
+        keys, jnp.int32(9), jnp.full(2000, 0.3))
+    assert float(hits.mean()) == pytest.approx(2.7, abs=0.15)
+
+
+def test_shell_counters():
+    arrays = _nine_gun_arrays()
+    env = NavalEnv(arrays, training_multiplier=1e6)
+    state = _nine_gun_duel_state(arrays)
+    _, after, _, _, info = env.step_env(K(1), state, _hold_and_fire(state))
+    assert info["shells_fired"].tolist() == [9, 0]
+    assert info["shell_hits"].tolist() == [9, 0]
+    assert after.shells_fired.tolist() == [9, 0]
+    assert after.shell_hits.tolist() == [9, 0]
 
 
 def test_step_reports_dropped_counts():

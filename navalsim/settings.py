@@ -13,6 +13,13 @@ SHELL_SPEED_MPS = 800.0
 DAMAGE_PER_CUBIC_IN = 1.0
 NONPEN_DAMAGE_FRACTION = 0.1
 
+# Base hit chance per shell against a large broadside target, indexed by
+# range / maximum range. Calibrated to recorded battleship fire: ~4% per shell
+# around 18 km (https://dionysus.biz/NavalGunnery.html, a secondary source).
+# The 9 km, 27 km, and point-blank rows are estimates for the same curve.
+HIT_CURVE_RANGE_FRACTION = (0.0, 0.2308, 0.4615, 0.6923, 1.0)
+HIT_CURVE_BASE = (0.15, 0.0444, 0.0178, 0.0044, 0.0)
+
 MAX_MOUNTS = 8          # max weapon mounts packed per ship class
 MAX_ARC_SECTORS = 4     # max firing-arc sector pairs packed per mount
 IMPACT_CAPACITY = 256   # max pending delayed shells in State.impacts

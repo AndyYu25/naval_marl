@@ -8,6 +8,8 @@ import jax.numpy as jnp
 from navalsim.damage import apply_damage, damage_multiplier, hit_damage, penetrates
 from navalsim.settings import (
     DAMAGE_PER_CUBIC_IN,
+    HIT_CURVE_BASE,
+    HIT_CURVE_RANGE_FRACTION,
     MAX_ARC_SECTORS,
     MAX_MOUNTS,
     N_GUN_GROUPS,
@@ -75,7 +77,9 @@ def hit_probability(range_m, max_range_m, *, night=False, fire_control_quality=1
                     target_speed_mps=0.0, shooter_turning=False, shooter_health=1.0,
                     held_target_s=0.0, training_multiplier=3.0):
     """Starting monotonic hit model; all modifiers are explicit for calibration."""
-    range_fraction = jnp.clip(1.0 - jnp.asarray(range_m) / max_range_m, 0.0, 1.0)
+    range_fraction = jnp.clip(jnp.asarray(range_m) / jnp.maximum(max_range_m, 1e-6), 0.0, 1.0)
+    base = jnp.interp(range_fraction, jnp.asarray(HIT_CURVE_RANGE_FRACTION, jnp.float32),
+                      jnp.asarray(HIT_CURVE_BASE, jnp.float32))
     size = jnp.clip((target_length_m + target_beam_m) / 112.0, 0.5, 1.5)
     aspect = 0.75 + 0.25 * jnp.abs(jnp.sin(jnp.radians(target_aspect_deg)))
     motion = 1.0 / (1.0 + jnp.maximum(target_speed_mps, 0.0) / 50.0)
@@ -85,7 +89,7 @@ def hit_probability(range_m, max_range_m, *, night=False, fire_control_quality=1
                                jnp.where(shooter_health > 0.25, 0.7, 0.45)))
     tracking = jnp.minimum(1.5, 1.0 + jnp.maximum(held_target_s, 0.0) / 300.0)
     darkness = jnp.where(night, 0.5, 1.0)
-    base = 0.5 * range_fraction * size * aspect * motion * turning
+    base = base * size * aspect * motion * turning
     base *= jnp.maximum(fire_control_quality, 0.0) * tier * tracking * darkness
     return jnp.clip(base * training_multiplier, 0.0, 1.0)
 
@@ -93,6 +97,11 @@ def hit_probability(range_m, max_range_m, *, night=False, fire_control_quality=1
 def salvo_hits(key, probability):
     """Draw a reproducible Bernoulli hit result from a caller-owned JAX key."""
     return jax.random.bernoulli(key, jnp.clip(probability, 0.0, 1.0))
+
+
+def binomial_hits(key, barrels, probability):
+    """Draw how many of a mount's barrels hit, Binomial(barrels, probability)."""
+    return jax.random.binomial(key, barrels, jnp.clip(probability, 0.0, 1.0))
 
 
 def shell_flight_time_s(range_m, shell_speed_mps=800.0):
@@ -332,23 +341,38 @@ def fire_substep(key, state, arrays, weapon_target, shooter_turning, sees, now_s
     k_hit, k_deck = jax.random.split(key, 2)
     hit_keys = mount_random_keys(k_hit, state, n_mounts)
     deck_keys = mount_random_keys(k_deck, state, n_mounts)
-    hit = eligible & jax.vmap(jax.vmap(salvo_hits))(hit_keys, p_hit)
+    barrels = arrays.mount_barrels[cids].astype(jnp.int32)
+    hits = jnp.where(
+        eligible,
+        jax.vmap(jax.vmap(binomial_hits))(hit_keys, barrels, jnp.clip(p_hit, 0.0, 1.0)),
+        0,
+    ).astype(jnp.int32)
 
     p_deck = deck_hit_probability(d, jnp.maximum(max_range, 1.0))
-    is_deck = jax.vmap(jax.vmap(jax.random.bernoulli))(deck_keys, p_deck)
+    deck_hits = jnp.where(
+        eligible & (hits > 0),
+        jax.vmap(jax.vmap(binomial_hits))(deck_keys, hits, jnp.clip(p_deck, 0.0, 1.0)),
+        0,
+    ).astype(jnp.int32)
     pen_in = penetration_curve_in(calibre, d, max_range)
     deck_pen = penetrates(pen_in, state.class_stats[tgt_idx, STAT["deck_in"]],
                           state.class_stats[tgt_idx, STAT["deck_quality"]])
     belt_pen = penetrates(pen_in, state.class_stats[tgt_idx, STAT["belt_in"]],
                           state.class_stats[tgt_idx, STAT["belt_quality"]])
-    pen = jnp.where(is_deck, deck_pen, belt_pen)
-    dmg_hp = hit_damage(calibre, pen, damage_per_cubic_in=DAMAGE_PER_CUBIC_IN)
+    deck_damage = hit_damage(calibre, deck_pen, damage_per_cubic_in=DAMAGE_PER_CUBIC_IN)
+    belt_damage = hit_damage(calibre, belt_pen, damage_per_cubic_in=DAMAGE_PER_CUBIC_IN)
+    dmg_hp = deck_hits * deck_damage + (hits - deck_hits) * belt_damage
     arrival_s = now_s + shell_flight_time_s(d, shell_speed_mps=SHELL_SPEED_MPS)
 
-    shooter = jnp.broadcast_to(jnp.arange(n_ships, dtype=jnp.int32)[:, None], hit.shape)
+    shooter = jnp.broadcast_to(jnp.arange(n_ships, dtype=jnp.int32)[:, None], hits.shape)
     new_queue, dropped = enqueue_hits(
-        state.impacts, hit, tgt_idx, dmg_hp, arrival_s, shooter)
+        state.impacts, hits > 0, tgt_idx, dmg_hp, arrival_s, shooter)
     fired = eligible.any(axis=-1)
+    side = state.side.astype(jnp.int32)
+    fired_shells = jnp.where(eligible, barrels, 0).sum(axis=1)
+    hit_shells = jnp.where(eligible, hits, 0).sum(axis=1)
+    add_fired = jnp.zeros(2, jnp.int32).at[side].add(fired_shells)
+    add_hits = jnp.zeros(2, jnp.int32).at[side].add(hit_shells)
     return state._replace(
         mount_ammo=new_ammo,
         mount_ready_at_s=new_ready,
@@ -356,5 +380,7 @@ def fire_substep(key, state, arrays, weapon_target, shooter_turning, sees, now_s
         held_target_s=held_target_s,
         impacts=new_queue,
         dropped_impacts=state.dropped_impacts + dropped,
+        shells_fired=state.shells_fired + add_fired,
+        shell_hits=state.shell_hits + add_hits,
         fired_this_step=state.fired_this_step | fired,
     )

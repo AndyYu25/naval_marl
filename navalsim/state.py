@@ -92,6 +92,8 @@ class State(NamedTuple):
     collision_active: jax.Array  # [ships, ships] bool
     dropped_impacts: jax.Array   # scalar int32 cumulative
     dropped_torpedoes: jax.Array # scalar int32 cumulative
+    shells_fired: jax.Array      # [2] int32 cumulative by firing side
+    shell_hits: jax.Array        # [2] int32 cumulative by firing side
 
 
 def empty_combat_fields():
@@ -116,6 +118,8 @@ def empty_combat_fields():
         collision_active=jnp.zeros((MAX_SHIPS, MAX_SHIPS), bool),
         dropped_impacts=jnp.int32(0),
         dropped_torpedoes=jnp.int32(0),
+        shells_fired=jnp.zeros(2, jnp.int32),
+        shell_hits=jnp.zeros(2, jnp.int32),
     )
 
 

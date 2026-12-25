@@ -303,4 +303,6 @@ def draw_battle(key, a, sizes=Sizes()):
         collision_active=jnp.zeros((n_ships, n_ships), bool),
         dropped_impacts=jnp.int32(0),
         dropped_torpedoes=jnp.int32(0),
+        shells_fired=jnp.zeros(2, jnp.int32),
+        shell_hits=jnp.zeros(2, jnp.int32),
     )

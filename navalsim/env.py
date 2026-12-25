@@ -69,6 +69,8 @@ class NavalEnv:
         start_t = state.t.astype(jnp.float32)
         start_dropped_impacts = state.dropped_impacts
         start_dropped_torpedoes = state.dropped_torpedoes
+        start_shells_fired = state.shells_fired
+        start_shell_hits = state.shell_hits
         state = state._replace(fired_this_step=jnp.zeros(n_ships, bool))
 
         def substep(carry, inputs):
@@ -109,6 +111,8 @@ class NavalEnv:
             "collisions": collisions,
             "dropped_impacts": state.dropped_impacts - start_dropped_impacts,
             "dropped_torpedoes": state.dropped_torpedoes - start_dropped_torpedoes,
+            "shells_fired": state.shells_fired - start_shells_fired,
+            "shell_hits": state.shell_hits - start_shell_hits,
         }
         return (observe(state, self.sizes.obs_torpedoes), state,
                 jnp.zeros(n_ships), dones, info)
