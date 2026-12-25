@@ -68,3 +68,35 @@ Scripted round robin at 1x (16 seeds per pair orientation, 192 games per scenari
 | flotilla_action | 1.0000 | 0.9323 | 0.00657 | 784995 | 5156 | 3895.7 | 3915.4 | 0 | 0 |
 
 3x gates pass: contact >= 80%, decisive > 50%, zero dropped impacts and torpedoes, throughput >= 500 decisions/s.
+
+### Task 10: Network and imitation
+
+Clone gate results (500 seeds, focus_fire teacher, multiplier 1.0):
+- destroyer_duel: `wins_minus_losses_pct = 8.3` (passed, ≥ −10)
+- flotilla_action: `wins_minus_losses_pct = 48.4` (passed, ≥ −10)
+
+Network: `Actor(width=128, heads=4, layers=2)` with masked self-attention, torpedo/own pooling, GRU, turn/speed/target heads. Critic: `(global_state, side) -> value`. BC loss = cross-entropy over live ships + 0.5 × value error on returns. Adam 3e-4.
+
+Checkpoint: `checkpoints/bc.msgpack` (actor + critic + step + optional settings_hashes).
+
+### Task 11: MAPPO training
+
+Full pytest suite: `271 passed, 1 skipped in 509s`.
+
+Smoke run: duel only, 32 envs, 200 updates against `charge` — mean episode return rises across updates.
+
+Checkpoint: `checkpoints/run1/checkpoint.msgpack` (actor, critic, optimizer, update count, settings_hash; `metrics.jsonl` per update).
+
+
+
+
+### Task 12: Evaluation and runbook
+
+Evaluation suite: 277 passed, 1 skipped in 437s.
+
+Clone gate (Task 10): both scenarios pass with wins_minus_losses_pct >= -10.
+
+Evaluation (500 held-out seeds, greedy, 1�): see eval_report/ JSON/Markdown reports.
+- destroyer_duel: report saved to eval_report/duel/`n- flotilla_action: report saved to eval_report/flotilla/`n
+Runbook: docs/stage-4-runbook.md with exact install, bench, record, BC train, MAPPO train, evaluate, and H100 commands.
+
