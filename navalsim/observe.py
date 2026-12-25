@@ -17,7 +17,7 @@ import jax.numpy as jnp
 from navalsim.schema import MAP_M, TYPES
 from navalsim.settings import MAX_OBS_TORPEDOES, N_WEAPON_GROUPS
 from navalsim.sighting import shared_contacts, side_sightings, visible
-from navalsim.state import SIDE, STATS, active, damage_tier
+from navalsim.state import STATS, active, damage_tier
 from navalsim.torpedoes import compute_torpedo_visibility
 
 _SCALE = {
@@ -38,7 +38,7 @@ class Obs(NamedTuple):
     sees: jax.Array      # [ships, ships]
     mask: jax.Array      # [ships]
     weapons: jax.Array   # [2, ships, N_WEAPON_GROUPS, 2] (ammo_frac, ready_in_s), own/friendly only
-    torpedoes: jax.Array # [2, MAX_OBS_TORPEDOES, 6] (present, x, y, vx, vy, friendly)
+    torpedoes: jax.Array # [2, obs_torpedoes, 6] (present, x, y, vx, vy, friendly)
 
 
 def _rows(state, pos, heading_deg, speed, friendly, health, tier, age_s):
@@ -57,7 +57,7 @@ def _rows(state, pos, heading_deg, speed, friendly, health, tier, age_s):
     ], axis=-1)
 
 
-def observe(state):
+def observe(state, obs_torpedoes=MAX_OBS_TORPEDOES):
     on = active(state)
     friendly = state.side[None, :] == jnp.arange(2)[:, None]        # [2, ships]
 
@@ -97,7 +97,7 @@ def observe(state):
         friendly_torp = pool.side == s
         vis = visibility[s]
         score = jnp.where(vis, min_dist + jnp.where(friendly_torp, 1e9, 0.0), jnp.inf)
-        pick = jnp.argsort(score, stable=True)[:MAX_OBS_TORPEDOES]
+        pick = jnp.argsort(score, stable=True)[:obs_torpedoes]
         chosen_present = vis[pick]
         p = pool.pos[pick]
         v = pool.vel[pick]
@@ -110,7 +110,7 @@ def observe(state):
             jnp.where(chosen_present, v[:, 1] / 30.0, 0.0),
             jnp.where(chosen_present, friendly_torp[pick].astype(jnp.float32), 0.0),
         ], axis=-1))
-    torpedoes = jnp.stack(torpedo_rows, axis=0)  # [2, MAX_OBS_TORPEDOES, 6]
+    torpedoes = jnp.stack(torpedo_rows, axis=0)  # [2, obs_torpedoes, 6]
 
     return Obs(ships=ships, contacts=contacts, sees=visible(state), mask=on,
                weapons=weapons, torpedoes=torpedoes)
@@ -118,7 +118,8 @@ def observe(state):
 
 def ship_view(obs, i):
     """(entities[ships, F], present[ships]): own sightings first, else the shared contact."""
-    side = SIDE[i]
+    per_side = obs.sees.shape[0] // 2
+    side = jnp.asarray(i) // per_side
     own = obs.sees[i]
     entities = jnp.where(own[:, None], obs.ships[side], obs.contacts[side])
     entities = jnp.where(obs.mask[i], entities, 0)

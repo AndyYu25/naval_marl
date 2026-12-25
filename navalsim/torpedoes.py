@@ -357,6 +357,8 @@ def launch_torpedo_salvos(state, arrays, resolved_torp_targets, now_s):
         (state.torpedoes, state.mount_ammo, state.mount_ready_at_s, jnp.int32(0)),
         jnp.arange(n_ships),
     )
+    attempted = jnp.sum(counts).astype(jnp.int32)
     new_state = state._replace(
-        mount_ammo=ammo_out, mount_ready_at_s=ready_out, torpedoes=pool_out)
+        mount_ammo=ammo_out, mount_ready_at_s=ready_out, torpedoes=pool_out,
+        dropped_torpedoes=state.dropped_torpedoes + (attempted - launched))
     return new_state, launched

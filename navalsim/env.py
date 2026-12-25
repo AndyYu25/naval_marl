@@ -13,7 +13,8 @@ from navalsim.settings import (
     DEFAULT_TRAINING_MULTIPLIER, GROUP_TORPEDO, N_GUN_GROUPS, N_WEAPON_GROUPS, TARGET_HOLD,
 )
 from navalsim.sighting import update_contacts, visible
-from navalsim.state import DECISION_S, MAX_SHIPS, SUBSTEP_S, active
+from navalsim.sizes import Sizes, validate_sizes
+from navalsim.state import DECISION_S, SUBSTEP_S, active
 from navalsim.torpedoes import advance_torpedoes, launch_torpedo_salvos
 
 N_HEADINGS = 360
@@ -21,10 +22,10 @@ N_SPEEDS = 75           # speed index -> (index - ASTERN_STEPS) * 10 metres per 
 ASTERN_STEPS = 25
 
 
-def _normalize_weapon_target(weapon_target):
+def _normalize_weapon_target(weapon_target, n_ships):
     """Accept None, [ships, 2] (pad torpedo with hold), or [ships, 3] targets."""
     if weapon_target is None:
-        return jnp.full((MAX_SHIPS, N_WEAPON_GROUPS), TARGET_HOLD, jnp.int32)
+        return jnp.full((n_ships, N_WEAPON_GROUPS), TARGET_HOLD, jnp.int32)
     weapon_target = jnp.asarray(weapon_target, jnp.int32)
     if weapon_target.shape[-1] == N_GUN_GROUPS:
         pad = jnp.full((*weapon_target.shape[:-1], N_WEAPON_GROUPS - N_GUN_GROUPS),
@@ -39,28 +40,36 @@ def _normalize_weapon_target(weapon_target):
 
 
 class NavalEnv:
-    num_agents = MAX_SHIPS
-
-    def __init__(self, arrays, training_multiplier=DEFAULT_TRAINING_MULTIPLIER):
+    def __init__(self, arrays, training_multiplier=DEFAULT_TRAINING_MULTIPLIER,
+                 sizes=Sizes()):
+        validate_sizes(arrays, sizes)
         self.arrays = arrays
         self.training_multiplier = float(training_multiplier)
+        self.sizes = sizes
+
+    @property
+    def num_agents(self):
+        return self.sizes.ships
 
     def reset(self, key):
-        state = update_contacts(draw_battle(key, self.arrays))
-        return observe(state), state
+        state = update_contacts(draw_battle(key, self.arrays, self.sizes))
+        return observe(state, self.sizes.obs_torpedoes), state
 
     def step_env(self, key, state, actions):
         """actions: {"heading": int[ships] 0..359, "speed": int[ships] 0..74,
         optional "weapon_target": int[ships, 2 or 3] (-1 hold, 0..99 slot,
         100..103 shortcut)}. A 2-column table holds torpedoes."""
+        n_ships = state.pos.shape[0]
         heading = (actions["heading"] % N_HEADINGS).astype(jnp.float32)
         index = jnp.clip(actions["speed"], 0, N_SPEEDS - 1)
         speed = (index - ASTERN_STEPS) * 10.0 / DECISION_S
-        weapon_target = _normalize_weapon_target(actions.get("weapon_target"))
+        weapon_target = _normalize_weapon_target(actions.get("weapon_target"), n_ships)
         n_substeps = DECISION_S // SUBSTEP_S
         sub_keys = jax.random.split(key, n_substeps)
         start_t = state.t.astype(jnp.float32)
-        state = state._replace(fired_this_step=jnp.zeros(MAX_SHIPS, bool))
+        start_dropped_impacts = state.dropped_impacts
+        start_dropped_torpedoes = state.dropped_torpedoes
+        state = state._replace(fired_this_step=jnp.zeros(n_ships, bool))
 
         def substep(carry, inputs):
             s, launched_acc, hits_acc, collisions_acc = carry
@@ -98,5 +107,8 @@ class NavalEnv:
             "torpedoes_launched": launched,
             "torpedo_hits": hits,
             "collisions": collisions,
+            "dropped_impacts": state.dropped_impacts - start_dropped_impacts,
+            "dropped_torpedoes": state.dropped_torpedoes - start_dropped_torpedoes,
         }
-        return observe(state), state, jnp.zeros(MAX_SHIPS), dones, info
+        return (observe(state, self.sizes.obs_torpedoes), state,
+                jnp.zeros(n_ships), dones, info)

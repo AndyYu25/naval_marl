@@ -213,3 +213,13 @@ def test_default_weapon_action_holds_fire():
     })
     assert not bool(info["fired"].any())
     np.testing.assert_array_equal(np.asarray(after.mount_ammo), ammo_before)
+
+
+def test_step_reports_dropped_counts():
+    env = make_env()
+    state = _place_duel(env, 8_000.0)
+    state = state._replace(dropped_impacts=jnp.int32(3), dropped_torpedoes=jnp.int32(2))
+    _, after, _, _, info = env.step_env(K(9), state, _hold_and_fire(state))
+    assert info["dropped_impacts"] == int(after.dropped_impacts) - 3
+    assert info["dropped_torpedoes"] == int(after.dropped_torpedoes) - 2
+    assert int(after.dropped_impacts) >= 3 and int(after.dropped_torpedoes) >= 2

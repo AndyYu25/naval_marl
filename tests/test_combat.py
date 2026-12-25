@@ -3,19 +3,22 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
+from helpers import X0, Y0, blank, place
 from navalsim.combat import (
     MountState,
     WeaponMount,
+    empty_impact_queue,
+    enqueue_hits,
     fire_mount,
     hit_probability,
     penetration_at,
+    resolve_due_impacts,
     resolve_impacts,
     select_target_shortcut,
     salvo_hits,
     schedule_impact,
     shell_flight_time_s,
     deck_hit_probability,
-    empty_impact_queue,
 )
 
 
@@ -180,6 +183,61 @@ def test_combat_helpers_run_under_jit_and_vmap():
     batch = jax.jit(jax.vmap(salvo_hits, in_axes=(0, None)))(keys, 0.5)
     scalar = jnp.stack([compiled(key, 0.5) for key in keys])
     np.testing.assert_array_equal(batch, scalar)
+
+
+def _queued_state(target=50, damage_hp=500.0, arrival_time_s=10.0, shooter=0):
+    state = place(blank(), 0)
+    state = place(state, target, y=Y0 + 5000.0)
+    state = state._replace(max_hitpoints=state.max_hitpoints.at[target].set(1000.0))
+    queue = schedule_impact(empty_impact_queue(8), target, damage_hp,
+                            arrival_time_s, shooter=shooter)
+    return state._replace(impacts=queue)
+
+
+def _schedule_one_by_one(queue, hit, target, damage_hp, arrival_s, shooter):
+    arrays = [np.asarray(x).reshape(-1) for x in (hit, target, damage_hp, arrival_s, shooter)]
+    for h, t, d, a, s in zip(*arrays):
+        if h:
+            queue = schedule_impact(queue, int(t), float(d), float(a), shooter=int(s))
+    return queue
+
+
+def test_enqueue_matches_sequential_scheduling():
+    queue = empty_impact_queue(8)
+    queue = schedule_impact(queue, target=0, damage_hp=5.0, arrival_time_s=0.5, shooter=7)
+    queue = schedule_impact(queue, target=1, damage_hp=6.0, arrival_time_s=0.6)
+    assert int(queue.shooter[1]) == -1
+    hit = jnp.array([[False, True, False], [True, True, False]])
+    target = jnp.array([[0, 2, 1], [3, 2, 1]])
+    damage_hp = jnp.array([[0.0, 20.0, 0.0], [30.0, 40.0, 0.0]])
+    arrival_s = jnp.array([[0.0, 1.5, 0.0], [2.5, 3.5, 0.0]])
+    shooter = jnp.array([[0, 0, 0], [1, 1, 1]])
+    args = (hit, target, damage_hp, arrival_s, shooter)
+    got, dropped = enqueue_hits(queue, *args)
+    want = _schedule_one_by_one(queue, *args)
+    assert int(dropped) == 0
+    jax.tree_util.tree_map(np.testing.assert_array_equal, got, want)
+
+
+def test_full_queue_counts_drops():
+    hit = jnp.array([[True, True, False], [True, True, True]])
+    target = jnp.arange(6).reshape(2, 3)
+    damage_hp = jnp.full((2, 3), 10.0)
+    arrival_s = jnp.full((2, 3), 1.0)
+    shooter = jnp.zeros((2, 3), jnp.int32)
+    got, dropped = enqueue_hits(empty_impact_queue(2), hit, target, damage_hp,
+                                arrival_s, shooter)
+    assert int(dropped) == 3
+    assert bool(got.pending.all())
+    np.testing.assert_array_equal(np.asarray(got.target), [0, 1])
+    np.testing.assert_array_equal(np.asarray(got.shooter), [0, 0])
+
+
+def test_shells_in_flight_miss_a_withdrawn_ship():
+    state = _queued_state(target=50, damage_hp=500.0, arrival_time_s=10.0)
+    state = state._replace(withdrawn=state.withdrawn.at[50].set(True))
+    after = resolve_due_impacts(state, 10.0)
+    assert float(after.health[50]) == 1.0 and not bool(after.impacts.pending.any())
 
 
 def test_target_shortcuts_never_select_unseen_or_inactive_ships():

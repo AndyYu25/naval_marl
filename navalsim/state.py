@@ -47,8 +47,8 @@ class ContactHistory(NamedTuple):
     shared_time: jax.Array   # [2, ships] when the shared sighting was made
 
 
-def empty_history():
-    lag, n = SHARE_LAG_STEPS, MAX_SHIPS
+def empty_history(n=MAX_SHIPS):
+    lag = SHARE_LAG_STEPS
     return ContactHistory(
         seen=jnp.zeros((lag, 2, n), bool), pos=jnp.zeros((lag, n, 2)),
         heading=jnp.zeros((lag, n)), speed=jnp.zeros((lag, n)),
@@ -90,6 +90,8 @@ class State(NamedTuple):
     fired_this_step: jax.Array   # [ships] bool
     torpedoes: TorpedoPool
     collision_active: jax.Array  # [ships, ships] bool
+    dropped_impacts: jax.Array   # scalar int32 cumulative
+    dropped_torpedoes: jax.Array # scalar int32 cumulative
 
 
 def empty_combat_fields():
@@ -112,6 +114,8 @@ def empty_combat_fields():
         fired_this_step=jnp.zeros(MAX_SHIPS, bool),
         torpedoes=empty_torpedo_pool(TORPEDO_CAPACITY),
         collision_active=jnp.zeros((MAX_SHIPS, MAX_SHIPS), bool),
+        dropped_impacts=jnp.int32(0),
+        dropped_torpedoes=jnp.int32(0),
     )
 
 

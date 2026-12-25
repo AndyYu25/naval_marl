@@ -15,7 +15,7 @@ from navalsim.env import N_SPEEDS, NavalEnv
 from navalsim.replay import frame_of, meta_of, write_replay
 from navalsim.schema import MAP_M, load_classes, load_scenario
 from navalsim.settings import N_WEAPON_GROUPS, TARGET_NEAREST
-from navalsim.state import MAX_SHIPS
+from navalsim.sizes import sizes_for
 
 CLASS_DIR = Path(__file__).parent.parent / "data" / "classes"
 
@@ -23,10 +23,11 @@ CLASS_DIR = Path(__file__).parent.parent / "data" / "classes"
 def _toward_centre(state):
     east, north = (MAP_M / 2 - state.pos).T
     heading = jnp.round(jnp.degrees(jnp.arctan2(east, north))).astype(int) % 360
+    n_ships = state.pos.shape[0]
     return {
         "heading": heading,
-        "speed": jnp.full_like(heading, N_SPEEDS - 1),
-        "weapon_target": jnp.full((MAX_SHIPS, N_WEAPON_GROUPS), TARGET_NEAREST, jnp.int32),
+        "speed": jnp.full(n_ships, N_SPEEDS - 1),
+        "weapon_target": jnp.full((n_ships, N_WEAPON_GROUPS), TARGET_NEAREST, jnp.int32),
     }
 
 
@@ -39,8 +40,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     classes = load_classes(CLASS_DIR)
-    env = NavalEnv(compile_scenario(load_scenario(args.scenario, classes), classes),
-                   training_multiplier=1.0)
+    scenario = load_scenario(args.scenario, classes)
+    sizes = sizes_for(scenario, classes)
+    env = NavalEnv(compile_scenario(scenario, classes),
+                   training_multiplier=1.0, sizes=sizes)
     step = jax.jit(env.step_env)
     key = jax.random.PRNGKey(args.seed)
     _, state = env.reset(key)

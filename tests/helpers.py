@@ -1,14 +1,36 @@
 """Hand-built states for tests: one class, ships placed exactly where a test wants them."""
 
+from dataclasses import replace
+from pathlib import Path
 from typing import NamedTuple
 
 import jax.numpy as jnp
 
+from navalsim.draw import compile_scenario
+from navalsim.env import NavalEnv
 from navalsim.movement import substep_move
+from navalsim.schema import load_classes, load_scenario
 from navalsim.sighting import update_contacts
+from navalsim.sizes import Sizes
 from navalsim.state import MAX_SHIPS, SIDE, STATS, State, empty_combat_fields, empty_history
 
 X0 = Y0 = 75_000.0
+DATA = Path(__file__).parent.parent / "data"
+CLASSES = load_classes(DATA / "classes")
+
+
+def env_for(name="destroyer_duel", sizes=Sizes(), training_multiplier=3.0,
+            classes=None, **scenario_changes):
+    cls_map = CLASSES if classes is None else classes
+    changes = {"start_kinds": ("opposed",), "night_share": 0.0, **scenario_changes}
+    scenario = replace(load_scenario(DATA / "scenarios" / f"{name}.yaml", cls_map), **changes)
+    return NavalEnv(compile_scenario(scenario, cls_map), training_multiplier=training_multiplier,
+                    sizes=sizes)
+
+
+def duel_env(sizes=Sizes(), training_multiplier=3.0, **scenario_changes):
+    return env_for("destroyer_duel", sizes=sizes, training_multiplier=training_multiplier,
+                   **scenario_changes)
 
 TEST_STATS = {
     "length_m": 100, "beam_m": 12, "displacement_t": 2000,

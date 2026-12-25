@@ -45,6 +45,7 @@ class ImpactQueue(NamedTuple):
     damage_hp: jax.Array
     arrival_time_s: jax.Array
     pending: jax.Array
+    shooter: jax.Array       # [cap] int32 ship slot; -1 unknown
 
 
 def fire_mount(mount, state, now_s, distance_m, target_bearing_deg, ship_heading_deg,
@@ -127,10 +128,11 @@ def select_target_shortcut(mode, seen, active, sides, health, point_value, dista
 
 def empty_impact_queue(capacity):
     return ImpactQueue(jnp.zeros(capacity, jnp.int32), jnp.zeros(capacity),
-                       jnp.zeros(capacity), jnp.zeros(capacity, bool))
+                       jnp.zeros(capacity), jnp.zeros(capacity, bool),
+                       jnp.full(capacity, -1, jnp.int32))
 
 
-def schedule_impact(queue, target, damage_hp, arrival_time_s):
+def schedule_impact(queue, target, damage_hp, arrival_time_s, shooter=-1):
     """Store one pending hit in the first free slot; a full queue leaves state intact."""
     free = ~queue.pending
     slot = jnp.argmax(free)
@@ -141,6 +143,7 @@ def schedule_impact(queue, target, damage_hp, arrival_time_s):
         queue.arrival_time_s.at[slot].set(
             jnp.where(available, arrival_time_s, queue.arrival_time_s[slot])),
         queue.pending.at[slot].set(available | queue.pending[slot]),
+        queue.shooter.at[slot].set(jnp.where(available, shooter, queue.shooter[slot])),
     )
 
 
@@ -183,31 +186,54 @@ def resolve_group_targets(weapon_target, sees, on, side, health, point_value, di
     return jax.vmap(one_ship)(jnp.arange(n_ships))
 
 
-def _enqueue_hits(queue, hit, target_idx, damage_hp, arrival_s):
-    """Enqueue all True entries of hit[ships, mounts] into the fixed ImpactQueue."""
-    n_ships, n_mounts = hit.shape
+def enqueue_hits(queue, hit, target, damage_hp, arrival_s, shooter):
+    """Enqueue all True entries of hit[ships, mounts] in ship-then-mount order.
 
-    def ship_body(q, i):
-        def enqueue_ship(q_in):
-            def mount_body(qm, m):
-                next_q = schedule_impact(qm, target_idx[i, m], damage_hp[i, m], arrival_s[i, m])
-                return jax.tree_util.tree_map(
-                    lambda a, b: jnp.where(hit[i, m], a, b), next_q, qm
-                ), None
+    The k-th hit takes the k-th free slot; hits beyond the remaining capacity are
+    counted in the returned dropped total. Returns (queue, dropped).
+    """
+    h = jnp.asarray(hit, bool)
+    shape = h.shape
+    flat = lambda x: jnp.broadcast_to(jnp.asarray(x), shape).reshape(-1)
 
-            q_out, _ = jax.lax.scan(mount_body, q_in, jnp.arange(n_mounts))
-            return q_out
+    hits = flat(h)
+    targets = flat(target).astype(jnp.int32)
+    damages = flat(damage_hp).astype(jnp.float32)
+    arrivals = flat(arrival_s).astype(jnp.float32)
+    shooters = flat(shooter).astype(jnp.int32)
 
-        return jax.lax.cond(hit[i].any(), enqueue_ship, lambda q_in: q_in, q), None
-
-    final_q, _ = jax.lax.scan(ship_body, queue, jnp.arange(n_ships))
-    return final_q
+    rank = jnp.cumsum(hits, dtype=jnp.int32) - 1
+    capacity = queue.pending.shape[0]
+    free_slots = jnp.argsort(queue.pending, stable=True)
+    free_count = (~queue.pending).sum()
+    ok = hits & (rank < free_count)
+    slot = jnp.where(ok, free_slots[jnp.clip(rank, 0, capacity - 1)], capacity)
+    put = lambda arr, values: arr.at[slot].set(values, mode="drop")
+    updated = queue._replace(
+        target=put(queue.target, targets),
+        damage_hp=put(queue.damage_hp, damages),
+        arrival_time_s=put(queue.arrival_time_s, arrivals),
+        pending=put(queue.pending, jnp.ones_like(hits)),
+        shooter=put(queue.shooter, shooters),
+    )
+    dropped = hits.sum() - ok.sum()
+    return updated, dropped.astype(jnp.int32)
 
 
 def resolve_due_impacts(state, now_s):
-    """Apply all queued shell impacts due at or before now_s and sink zero-HP ships."""
+    """Apply all queued shell impacts due at or before now_s and sink zero-HP ships.
+
+    Hits in flight toward a ship that has withdrawn do no damage. Every due entry
+    still leaves the queue so it cannot fire later.
+    """
+    n_ships = state.health.shape[0]
     safe_max_hp = jnp.maximum(state.max_hitpoints, 1.0)
-    queue, health = resolve_impacts(state.impacts, now_s, state.health, safe_max_hp)
+    queue = state.impacts
+    due = queue.pending & (queue.arrival_time_s <= now_s)
+    targets = jnp.clip(queue.target, 0, n_ships - 1)
+    void = due & state.withdrawn[targets]
+    safe_queue = queue._replace(damage_hp=jnp.where(void, 0.0, queue.damage_hp))
+    queue, health = resolve_impacts(safe_queue, now_s, state.health, safe_max_hp)
     alive = state.alive & (health > 0.0)
     return state._replace(impacts=queue, health=health, alive=alive)
 
@@ -221,11 +247,31 @@ def in_firing_arc(rel_deg, arcs, arc_present):
     return (arc_present & sector).any(axis=-1)
 
 
+def mount_random_keys(key, state, n_mounts):
+    """Draw keys keyed by (side, index within side, mount), independent of array size."""
+    n_ships = state.pos.shape[0]
+    per_side = max(n_ships // 2, 1)
+    slots = jnp.arange(n_ships)
+    side = state.side.astype(jnp.int32)
+    within = slots - side * per_side
+
+    def ship_keys(s, i):
+        return jax.vmap(
+            lambda mount: jax.random.fold_in(
+                jax.random.fold_in(jax.random.fold_in(key, s), i), mount
+            )
+        )(jnp.arange(n_mounts))
+
+    return jax.vmap(ship_keys)(side, within)
+
+
 def fire_substep(key, state, arrays, weapon_target, shooter_turning, sees, now_s, dt,
                  training_multiplier):
     """Resolve targeting, mount eligibility, salvo rolls, armor checks, and queued hits."""
-    from navalsim.state import MAX_SHIPS, STAT, active
+    from navalsim.state import STAT, active
 
+    n_ships = state.pos.shape[0]
+    n_mounts = state.mount_group.shape[1]
     on = active(state)
     delta = state.pos[None, :, :] - state.pos[:, None, :]
     dist_m = jnp.linalg.norm(delta, axis=-1)
@@ -241,10 +287,10 @@ def fire_substep(key, state, arrays, weapon_target, shooter_turning, sees, now_s
     is_gun = (state.mount_present & (state.mount_group >= 0)
               & (state.mount_group < N_GUN_GROUPS))
     grp = jnp.clip(state.mount_group, 0, N_GUN_GROUPS - 1)
-    ship_idx = jnp.arange(MAX_SHIPS)[:, None]
+    ship_idx = jnp.arange(n_ships)[:, None]
     tgt = resolved[ship_idx, grp]
     tgt_ok = tgt >= 0
-    tgt_idx = jnp.clip(tgt, 0, MAX_SHIPS - 1)
+    tgt_idx = jnp.clip(tgt, 0, n_ships - 1)
 
     d = dist_m[ship_idx, tgt_idx]
     b = bearing_deg[ship_idx, tgt_idx]
@@ -284,8 +330,8 @@ def fire_substep(key, state, arrays, weapon_target, shooter_turning, sees, now_s
     )
 
     k_hit, k_deck = jax.random.split(key, 2)
-    hit_keys = jax.random.split(k_hit, (MAX_SHIPS, MAX_MOUNTS))
-    deck_keys = jax.random.split(k_deck, (MAX_SHIPS, MAX_MOUNTS))
+    hit_keys = mount_random_keys(k_hit, state, n_mounts)
+    deck_keys = mount_random_keys(k_deck, state, n_mounts)
     hit = eligible & jax.vmap(jax.vmap(salvo_hits))(hit_keys, p_hit)
 
     p_deck = deck_hit_probability(d, jnp.maximum(max_range, 1.0))
@@ -299,7 +345,9 @@ def fire_substep(key, state, arrays, weapon_target, shooter_turning, sees, now_s
     dmg_hp = hit_damage(calibre, pen, damage_per_cubic_in=DAMAGE_PER_CUBIC_IN)
     arrival_s = now_s + shell_flight_time_s(d, shell_speed_mps=SHELL_SPEED_MPS)
 
-    new_queue = _enqueue_hits(state.impacts, hit, tgt_idx, dmg_hp, arrival_s)
+    shooter = jnp.broadcast_to(jnp.arange(n_ships, dtype=jnp.int32)[:, None], hit.shape)
+    new_queue, dropped = enqueue_hits(
+        state.impacts, hit, tgt_idx, dmg_hp, arrival_s, shooter)
     fired = eligible.any(axis=-1)
     return state._replace(
         mount_ammo=new_ammo,
@@ -307,5 +355,6 @@ def fire_substep(key, state, arrays, weapon_target, shooter_turning, sees, now_s
         held_target=resolved,
         held_target_s=held_target_s,
         impacts=new_queue,
+        dropped_impacts=state.dropped_impacts + dropped,
         fired_this_step=state.fired_this_step | fired,
     )

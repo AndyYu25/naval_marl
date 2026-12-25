@@ -334,6 +334,22 @@ def test_launch_rejects_unresolved_out_of_range_and_out_of_arc_targets():
     assert int(after_arc.mount_ammo[0, torp_idx]) == 2
 
 
+def test_launch_overflow_counts_dropped_torpedoes():
+    state, arrays = _torpedo_duel_setup(ammo=2, speed_mps=20.0)
+    resolved = jnp.full(MAX_SHIPS, -1, jnp.int32).at[0].set(50)
+    full = state._replace(torpedoes=state.torpedoes._replace(
+        alive=state.torpedoes.alive.at[:TORPEDO_CAPACITY_PER_SIDE].set(True)))
+    after_full, launched_full = launch_torpedo_salvos(full, arrays, resolved, 0.0)
+    assert int(launched_full) == 0
+    assert int(after_full.dropped_torpedoes) == 2
+
+    one_free = state._replace(torpedoes=state.torpedoes._replace(
+        alive=state.torpedoes.alive.at[:TORPEDO_CAPACITY_PER_SIDE - 1].set(True)))
+    after_partial, launched_partial = launch_torpedo_salvos(one_free, arrays, resolved, 0.0)
+    assert int(launched_partial) == 1
+    assert int(after_partial.dropped_torpedoes) == 1
+
+
 def test_advance_picks_earliest_hit_and_accumulates_multiple_torpedoes():
     state = place(blank(), 0)
     state = place(state, 1, y=Y0 + 1000.0, torpedo_protection=0.25)
