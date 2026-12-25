@@ -27,7 +27,7 @@ def _bearing(fwd, stbd):
 
 
 def _centre_vector(inputs):
-    own = inputs.own
+    own = jnp.asarray(inputs.own, jnp.float32)
     dx = (0.5 - own[:, OWN["to_west"]]) * MAP_M
     dy = (0.5 - own[:, OWN["to_south"]]) * MAP_M
     sin = own[:, OWN["heading_sin"]]
@@ -37,9 +37,9 @@ def _centre_vector(inputs):
 
 def _contact(inputs, focus=False):
     """Return (forward_m, starboard_m, has_enemy) to each ship's chosen contact."""
-    n = inputs.own.shape[0] // 2
-    ent = inputs.entities[:, n:, :]
-    present = inputs.present[:, n:]
+    n = inputs.entities.shape[1] // 2
+    ent = jnp.asarray(inputs.entities[:, n:, :], jnp.float32)
+    present = jnp.asarray(inputs.present[:, n:], bool)
     seen = present & (ent[..., ENTITY["seen_now"]] > 0.5)
     fwd = ent[..., ENTITY["forward_m"]] * _UNITS_M
     stbd = ent[..., ENTITY["starboard_m"]] * _UNITS_M
@@ -49,16 +49,17 @@ def _contact(inputs, focus=False):
     has_present = present.any(axis=-1)
 
     if focus:
-        own = inputs.own
+        own = jnp.asarray(inputs.own, jnp.float32)
         self_x = own[:, OWN["to_west"]] * MAP_M
         self_y = own[:, OWN["to_south"]] * MAP_M
         sin = own[:, OWN["heading_sin"]]
         cos = own[:, OWN["heading_cos"]]
-        all_fwd = inputs.entities[..., ENTITY["forward_m"]] * _UNITS_M
-        all_stbd = inputs.entities[..., ENTITY["starboard_m"]] * _UNITS_M
+        all_ent = jnp.asarray(inputs.entities, jnp.float32)
+        all_fwd = all_ent[..., ENTITY["forward_m"]] * _UNITS_M
+        all_stbd = all_ent[..., ENTITY["starboard_m"]] * _UNITS_M
         abs_x = self_x[:, None] + all_fwd * sin[:, None] + all_stbd * cos[:, None]
         abs_y = self_y[:, None] + all_fwd * cos[:, None] - all_stbd * sin[:, None]
-        own_present = inputs.present[:, :n]
+        own_present = jnp.asarray(inputs.present[:, :n], bool)
         count = jnp.maximum(own_present.sum(axis=-1, keepdims=True), 1)
         cx = jnp.where(own_present, abs_x[:, :n], 0.0).sum(axis=-1, keepdims=True) / count
         cy = jnp.where(own_present, abs_y[:, :n], 0.0).sum(axis=-1, keepdims=True) / count
@@ -86,10 +87,10 @@ def _contact(inputs, focus=False):
 
 
 def _self_range(inputs, name):
-    n = inputs.own.shape[0] // 2
-    n_ships = inputs.own.shape[0]
-    ship_idx = jnp.arange(n_ships, dtype=jnp.int32)
-    self_ent = inputs.entities[ship_idx, ship_idx % n]
+    n = inputs.entities.shape[1] // 2
+    n_rows = inputs.own.shape[0]
+    ship_idx = jnp.arange(n_rows, dtype=jnp.int32)
+    self_ent = jnp.asarray(inputs.entities[ship_idx, ship_idx % n], jnp.float32)
     return self_ent[:, ENTITY[name]] * _WEAPON_RANGE_M
 
 
@@ -140,8 +141,9 @@ def torpedo_run(params, carry, inputs, key):
     r = _self_range(inputs, "torpedo_range")
     dist = jnp.hypot(fwd, stbd)
     bearing = _bearing(fwd, stbd)
-    ammo = inputs.own[:, OWN["torpedo_ammo"]]
-    ready = inputs.own[:, OWN["torpedo_ready"]]
+    route_own = jnp.asarray(inputs.own, jnp.float32)
+    ammo = route_own[:, OWN["torpedo_ammo"]]
+    ready = route_own[:, OWN["torpedo_ready"]]
     reloading = ready > 0.0
     away = _wrap180(bearing + 180.0)
     want = jnp.where(dist > 0.8 * r, bearing,
