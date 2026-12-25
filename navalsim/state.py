@@ -96,6 +96,8 @@ class State(NamedTuple):
     shell_hits: jax.Array        # [2] int32 cumulative by firing side
     damage_credit: jax.Array     # [ships] float32 cumulative points credited
     done: jax.Array              # scalar bool, latches at battle end
+    class_weapons: jax.Array     # [ships, N_WEAPON_GROUPS, 3] max range, total barrels, max calibre
+    time_limit_s: jax.Array      # scalar int32 battle time limit in seconds
 
 
 def empty_combat_fields():
@@ -124,6 +126,8 @@ def empty_combat_fields():
         shell_hits=jnp.zeros(2, jnp.int32),
         damage_credit=zeros,
         done=jnp.bool_(False),
+        class_weapons=jnp.zeros((MAX_SHIPS, N_WEAPON_GROUPS, 3), jnp.float32),
+        time_limit_s=jnp.int32(14_400),
     )
 
 

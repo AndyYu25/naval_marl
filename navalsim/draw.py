@@ -272,6 +272,16 @@ def draw_battle(key, a, sizes=Sizes()):
 
     m_present = jnp.where(alive[:, None], a.mount_present[class_id], False)
     m_ammo = jnp.where(m_present, a.mount_ammo[class_id], 0)
+    n_classes = a.mount_present.shape[0]
+    class_weapons = jnp.zeros((n_classes, N_WEAPON_GROUPS, 3), jnp.float32)
+    for group in range(N_WEAPON_GROUPS):
+        in_group = a.mount_present & (a.mount_group == group)
+        class_weapons = class_weapons.at[:, group, 0].set(
+            jnp.max(jnp.where(in_group, a.mount_max_range_m, 0.0), axis=1))
+        class_weapons = class_weapons.at[:, group, 1].set(
+            jnp.sum(jnp.where(in_group, a.mount_barrels, 0), axis=1).astype(jnp.float32))
+        class_weapons = class_weapons.at[:, group, 2].set(
+            jnp.max(jnp.where(in_group, a.mount_calibre_in, 0.0), axis=1))
     return State(
         pos=jnp.where(alive[:, None], pos, 0),
         heading_deg=jnp.where(alive, jnp.repeat(jnp.stack([head0 % 360, head1]), n), 0),
@@ -307,4 +317,6 @@ def draw_battle(key, a, sizes=Sizes()):
         shell_hits=jnp.zeros(2, jnp.int32),
         damage_credit=jnp.zeros(n_ships, jnp.float32),
         done=jnp.bool_(False),
+        class_weapons=jnp.where(alive[:, None, None], class_weapons[class_id], 0.0),
+        time_limit_s=a.time_limit_s,
     )

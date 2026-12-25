@@ -15,10 +15,18 @@ import jax
 import jax.numpy as jnp
 
 from navalsim.schema import MAP_M, TYPES
-from navalsim.settings import MAX_OBS_TORPEDOES, N_WEAPON_GROUPS
+from navalsim.settings import MAX_OBS_TORPEDOES, N_WEAPON_GROUPS, WEAPON_GROUPS
 from navalsim.sighting import shared_contacts, side_sightings, visible
 from navalsim.state import STATS, active, damage_tier
 from navalsim.torpedoes import compute_torpedo_visibility
+
+MAX_BATTLE_SECONDS = 14_400.0
+_WEAPON_ENTITY_SCALE = jnp.tile(jnp.array([40_000.0, 20.0, 18.0], jnp.float32),
+                                N_WEAPON_GROUPS)
+_WEAPON_ENTITY_FEATURES = tuple(
+    f"{group}_{part}" for group in WEAPON_GROUPS
+    for part in ("range", "barrels", "calibre")
+)
 
 _SCALE = {
     "length_m": 300, "beam_m": 40, "displacement_t": 70_000, "speed_ahead_mps": 25,
@@ -28,7 +36,8 @@ _SCALE = {
 }
 
 FEATURES = ("present", "x", "y", "heading_sin", "heading_cos", "speed", "friendly",
-            "health", "tier", "age", *STATS, *(f"is_{t}" for t in TYPES))
+            "health", "tier", "age", *STATS, *(f"is_{t}" for t in TYPES),
+            *_WEAPON_ENTITY_FEATURES)
 FEATURE = {name: i for i, name in enumerate(FEATURES)}
 
 
@@ -39,6 +48,8 @@ class Obs(NamedTuple):
     mask: jax.Array      # [ships]
     weapons: jax.Array   # [2, ships, N_WEAPON_GROUPS, 2] (ammo_frac, ready_in_s), own/friendly only
     torpedoes: jax.Array # [2, obs_torpedoes, 6] (present, x, y, vx, vy, friendly)
+    night: jax.Array     # scalar bool
+    time_left: jax.Array # scalar float32 remaining seconds / 14,400
 
 
 def _rows(state, pos, heading_deg, speed, friendly, health, tier, age_s):
@@ -47,9 +58,12 @@ def _rows(state, pos, heading_deg, speed, friendly, health, tier, age_s):
     shape = friendly.shape
     changing = [jnp.ones(shape), pos[..., 0] / 150_000, pos[..., 1] / 150_000,
                 jnp.sin(h), jnp.cos(h), speed / 25, friendly, health, tier / 3, age_s / 600]
+    weapons = (jnp.asarray(state.class_weapons, jnp.float32).reshape(
+        state.class_weapons.shape[0], -1) / _WEAPON_ENTITY_SCALE)
     fixed = jnp.concatenate([
         state.class_stats / jnp.array([_SCALE[name] for name in STATS], jnp.float32),
         jax.nn.one_hot(state.type_id, len(TYPES)),
+        weapons,
     ], axis=-1)
     return jnp.concatenate([
         jnp.stack([jnp.broadcast_to(c, shape) for c in changing], axis=-1),
@@ -112,8 +126,14 @@ def observe(state, obs_torpedoes=MAX_OBS_TORPEDOES):
         ], axis=-1))
     torpedoes = jnp.stack(torpedo_rows, axis=0)  # [2, obs_torpedoes, 6]
 
+    remaining_s = jnp.maximum(
+        jnp.asarray(state.time_limit_s, jnp.float32) - jnp.asarray(state.t, jnp.float32),
+        0.0,
+    )
     return Obs(ships=ships, contacts=contacts, sees=visible(state), mask=on,
-               weapons=weapons, torpedoes=torpedoes)
+               weapons=weapons, torpedoes=torpedoes,
+               night=jnp.asarray(state.night, bool),
+               time_left=remaining_s / MAX_BATTLE_SECONDS)
 
 
 def ship_view(obs, i):
