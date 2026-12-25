@@ -46,3 +46,25 @@ Stage 3: complete (design: `docs/superpowers/specs/2026-12-24-stage-3-torpedoes-
 - Unified weapon groups to `main`/`secondary`/`torpedo` across settings, draw, State, combat, env, and observe; `weapon_target` remains backward-compatible with 2 columns (torpedoes held) and accepts 3 columns.
 - Wired collisions and torpedoes into the substep scan with new `info` counters, added `Obs.torpedoes` (own plus close spotted enemy torpedoes, enemy-first ranking) and additive replay `"torpedoes"` tracks at `VERSION = 1`.
 - Starting torpedo/collision constants are placeholders pending historical calibration; `data/classes/*.yaml` was left unchanged.
+
+## Stage 4 implementation notes
+
+Gate: `python -m navalsim.bench --sized --scenario destroyer_duel --batch-size 128` -> `allocated_slots = 2`, `decisions_per_second = 1000.86` (required >= 500 on the 2-core CPU).
+
+Scripted round robin at 3x (32 seeds per pair orientation, 384 games per scenario; scripts play each side equally):
+
+| scenario | contact | decisive | hit rate | shells | hits | mean duration s | mean decisive duration s | dropped impacts | dropped torpedoes |
+|---|---|---|---|---|---|---|---|---|---|
+| destroyer_duel | 0.9531 | 0.8646 | 0.01737 | 291218 | 5059 | 1894.4 | 1746.3 | 0 | 0 |
+| flotilla_action | 1.0000 | 0.9714 | 0.01461 | 1114476 | 16285 | 2481.0 | 2444.4 | 0 | 0 |
+
+3x win shares (wins + half draws per game): destroyer_duel - charge 0.6094, gun_line 0.3854, torpedo_run 0.3958, focus_fire 0.6094; flotilla_action - charge 0.3984, gun_line 0.6563, torpedo_run 0.4323, focus_fire 0.5130. Mean across both scenarios: focus_fire 0.5612, gun_line 0.5208, charge 0.5039, torpedo_run 0.4141, so focus_fire is the recording teacher.
+
+Scripted round robin at 1x (16 seeds per pair orientation, 192 games per scenario):
+
+| scenario | contact | decisive | hit rate | shells | hits | mean duration s | mean decisive duration s | dropped impacts | dropped torpedoes |
+|---|---|---|---|---|---|---|---|---|---|
+| destroyer_duel | 1.0000 | 0.7812 | 0.00815 | 239382 | 1951 | 3409.4 | 3580.3 | 0 | 0 |
+| flotilla_action | 1.0000 | 0.9323 | 0.00657 | 784995 | 5156 | 3895.7 | 3915.4 | 0 | 0 |
+
+3x gates pass: contact >= 80%, decisive > 50%, zero dropped impacts and torpedoes, throughput >= 500 decisions/s.
