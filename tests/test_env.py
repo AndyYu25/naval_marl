@@ -117,10 +117,15 @@ def test_out_of_range_actions_are_wrapped_and_clipped(duel):
     np.testing.assert_allclose(wild.heading_deg, sane.heading_deg)
 
 
-def test_rewards_are_zero_in_stage_1(duel):
-    _, s = duel.reset(K(0))
-    rewards = duel.step_env(K(1), s, hold(s))[2]
-    assert rewards.shape == (100,) and not rewards.any()
+def test_rewards_are_ship_shaped_and_zero_sum(duel):
+    obs, s = duel.reset(K(0))
+    _, _, rewards, _, info = duel.step_env(K(1), s, hold(s))
+    assert rewards.shape == (100,)
+    assert np.isfinite(np.asarray(rewards)).all()
+    team = info["team_reward"]
+    np.testing.assert_allclose(np.asarray(team[0]), -np.asarray(team[1]), atol=1e-6)
+    empty = ~np.asarray(obs.mask)
+    assert not np.asarray(rewards)[empty].any()
 
 
 def run_steps(env, steps):

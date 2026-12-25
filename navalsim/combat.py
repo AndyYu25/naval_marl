@@ -6,6 +6,7 @@ import jax
 import jax.numpy as jnp
 
 from navalsim.damage import apply_damage, damage_multiplier, hit_damage, penetrates
+from navalsim.reward import credit_damage
 from navalsim.settings import (
     DAMAGE_PER_CUBIC_IN,
     HIT_CURVE_BASE,
@@ -243,8 +244,14 @@ def resolve_due_impacts(state, now_s):
     void = due & state.withdrawn[targets]
     safe_queue = queue._replace(damage_hp=jnp.where(void, 0.0, queue.damage_hp))
     queue, health = resolve_impacts(safe_queue, now_s, state.health, safe_max_hp)
+    credit = credit_damage(
+        safe_queue.shooter, safe_queue.target,
+        jnp.where(due, safe_queue.damage_hp, 0.0),
+        state.side, state.health, health, state.point_value,
+    )
     alive = state.alive & (health > 0.0)
-    return state._replace(impacts=queue, health=health, alive=alive)
+    return state._replace(impacts=queue, health=health, alive=alive,
+                          damage_credit=state.damage_credit + credit)
 
 
 def in_firing_arc(rel_deg, arcs, arc_present):

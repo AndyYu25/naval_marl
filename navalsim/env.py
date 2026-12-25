@@ -9,6 +9,7 @@ from navalsim.combat import fire_substep, resolve_due_impacts
 from navalsim.draw import draw_battle
 from navalsim.movement import substep_move
 from navalsim.observe import observe
+from navalsim.reward import ship_reward, team_reward
 from navalsim.settings import (
     DEFAULT_TRAINING_MULTIPLIER, GROUP_TORPEDO, N_GUN_GROUPS, N_WEAPON_GROUPS, TARGET_HOLD,
 )
@@ -60,6 +61,7 @@ class NavalEnv:
         optional "weapon_target": int[ships, 2 or 3] (-1 hold, 0..99 slot,
         100..103 shortcut)}. A 2-column table holds torpedoes."""
         n_ships = state.pos.shape[0]
+        begin = state
         heading = (actions["heading"] % N_HEADINGS).astype(jnp.float32)
         index = jnp.clip(actions["speed"], 0, N_SPEEDS - 1)
         speed = (index - ASTERN_STEPS) * 10.0 / DECISION_S
@@ -102,8 +104,12 @@ class NavalEnv:
 
         on = active(state)
         side_alive = jnp.stack([(on & (state.side == s)).any() for s in (0, 1)])
-        done = (state.t >= self.arrays.time_limit_s) | ~side_alive.all()
+        ended = (state.t >= self.arrays.time_limit_s) | ~side_alive.all()
+        done = state.done | ended
+        state = state._replace(done=done)
         dones = {"ships": ~on | done, "__all__": done}
+        team = team_reward(begin, state)
+        rewards = ship_reward(begin, state, team)
         info = {
             "fired": state.fired_this_step,
             "torpedoes_launched": launched,
@@ -113,6 +119,7 @@ class NavalEnv:
             "dropped_torpedoes": state.dropped_torpedoes - start_dropped_torpedoes,
             "shells_fired": state.shells_fired - start_shells_fired,
             "shell_hits": state.shell_hits - start_shell_hits,
+            "team_reward": team,
         }
         return (observe(state, self.sizes.obs_torpedoes), state,
-                jnp.zeros(n_ships), dones, info)
+                rewards, dones, info)

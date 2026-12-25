@@ -13,6 +13,14 @@ SHELL_SPEED_MPS = 800.0
 DAMAGE_PER_CUBIC_IN = 1.0
 NONPEN_DAMAGE_FRACTION = 0.1
 
+# Stage 4 zero-sum reward weights (see docs/superpowers/specs/2026-12-24-stage-4-*.md).
+REWARD_DAMAGE = 1.0
+REWARD_SINK = 0.25
+REWARD_INFO = 0.001
+REWARD_WIN = 1.0
+REWARD_INDIVIDUAL = 0.1
+DRAW_MARGIN = 0.01
+
 # Base hit chance per shell against a large broadside target, indexed by
 # range / maximum range. Calibrated to recorded battleship fire: ~4% per shell
 # around 18 km (https://dionysus.biz/NavalGunnery.html, a secondary source).

@@ -94,6 +94,8 @@ class State(NamedTuple):
     dropped_torpedoes: jax.Array # scalar int32 cumulative
     shells_fired: jax.Array      # [2] int32 cumulative by firing side
     shell_hits: jax.Array        # [2] int32 cumulative by firing side
+    damage_credit: jax.Array     # [ships] float32 cumulative points credited
+    done: jax.Array              # scalar bool, latches at battle end
 
 
 def empty_combat_fields():
@@ -120,6 +122,8 @@ def empty_combat_fields():
         dropped_torpedoes=jnp.int32(0),
         shells_fired=jnp.zeros(2, jnp.int32),
         shell_hits=jnp.zeros(2, jnp.int32),
+        damage_credit=zeros,
+        done=jnp.bool_(False),
     )
 
 

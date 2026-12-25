@@ -7,6 +7,7 @@ import jax.numpy as jnp
 
 from navalsim.combat import in_firing_arc
 from navalsim.damage import apply_damage, damage_multiplier
+from navalsim.reward import credit_damage
 from navalsim.schema import MAP_M
 from navalsim.settings import GROUP_TORPEDO, TORPEDO_CAPACITY
 
@@ -251,13 +252,18 @@ def advance_torpedoes(state, dt):
         & (jnp.abs(shooter_local_s) <= 0.5 * beams[shooters])
     )
     cleared = pool.cleared_shooter | (~on[shooters]) | (~shooter_obb_hit)
+    credit = credit_damage(
+        jnp.where(torp_hit, pool.shooter, -1), safe_tgt, damage_each,
+        state.side, state.health, health, state.point_value,
+    )
     new_pool = pool._replace(
         pos=jnp.where(survive[:, None], p1, pool.pos),
         remaining_range_m=jnp.where(survive, new_remaining, pool.remaining_range_m),
         cleared_shooter=jnp.where(survive, cleared, pool.cleared_shooter),
         alive=survive,
     )
-    return state._replace(torpedoes=new_pool, health=health, alive=alive_ships), hits_count
+    return state._replace(torpedoes=new_pool, health=health, alive=alive_ships,
+                          damage_credit=state.damage_credit + credit), hits_count
 
 
 def launch_torpedo_salvos(state, arrays, resolved_torp_targets, now_s):
